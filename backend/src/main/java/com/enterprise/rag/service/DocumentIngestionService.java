@@ -45,6 +45,7 @@ public class DocumentIngestionService {
 
     private static final Logger log = LoggerFactory.getLogger(DocumentIngestionService.class);
     private static final int MAX_ERROR_MESSAGE_LENGTH = 1000;
+    private static final long MAX_FILE_SIZE_BYTES = 20L * 1024L * 1024L;
     private static final byte[] PDF_MAGIC_HEADER = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     private final DocumentMetadataRepository documentMetadataRepository;
@@ -79,8 +80,14 @@ public class DocumentIngestionService {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Uploaded PDF file must not be empty");
         }
+        if (file.getSize() > MAX_FILE_SIZE_BYTES) {
+            throw new BadRequestException("Uploaded PDF exceeds the 20 MB maximum file size limit");
+        }
 
         byte[] fileBytes = readFileBytes(file);
+        if (fileBytes.length > MAX_FILE_SIZE_BYTES) {
+            throw new BadRequestException("Uploaded PDF exceeds the 20 MB maximum file size limit");
+        }
         String fileName = sanitizeFileName(file.getOriginalFilename());
         validatePdfFile(fileName, file.getContentType(), fileBytes);
 

@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   authApi,
+  getStoredRefreshToken,
   getStoredToken,
   registerUnauthorizedHandler,
+  setStoredRefreshToken,
   setStoredToken,
 } from '../api/client';
 
@@ -25,13 +27,21 @@ export function AuthProvider({ children }) {
 
   const persistSession = useCallback((authResponse) => {
     setStoredToken(authResponse.accessToken);
+    if (authResponse.refreshToken) {
+      setStoredRefreshToken(authResponse.refreshToken);
+    }
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(authResponse.user));
     setToken(authResponse.accessToken);
     setUser(authResponse.user);
   }, []);
 
   const logout = useCallback(() => {
+    const refreshToken = getStoredRefreshToken();
+    if (refreshToken) {
+      authApi.logout(refreshToken);
+    }
     setStoredToken(null);
+    setStoredRefreshToken(null);
     localStorage.removeItem(USER_STORAGE_KEY);
     setToken(null);
     setUser(null);

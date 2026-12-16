@@ -84,6 +84,23 @@ class DocumentIngestionServiceTest {
     }
 
     @Test
+    void ingestDocument_rejectsPdfOver20MbLimit() {
+        DocumentIngestionService service = new DocumentIngestionService(
+                documentMetadataRepository, documentChunkRepository, userRepository, sectionAwareChunker, vectorStore
+        );
+        byte[] oversized = new byte[(20 * 1024 * 1024) + 128];
+        System.arraycopy("%PDF-1.4\n".getBytes(StandardCharsets.US_ASCII), 0, oversized, 0, 9);
+        MockMultipartFile oversizedPdf = new MockMultipartFile(
+                "file",
+                "huge-policy.pdf",
+                MediaType.APPLICATION_PDF_VALUE,
+                oversized
+        );
+
+        assertThrows(BadRequestException.class, () -> service.ingestDocument(oversizedPdf, adminDetails));
+    }
+
+    @Test
     void ingestDocument_extractsSplitsEnrichesMetadataAndUpsertsVectors() {
         UUID docId = UUID.randomUUID();
         when(userRepository.findById(adminUser.getId())).thenReturn(Optional.of(adminUser));

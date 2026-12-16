@@ -1,5 +1,6 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const TOKEN_STORAGE_KEY = 'enterprise_rag_token';
+const REFRESH_TOKEN_STORAGE_KEY = 'enterprise_rag_refresh_token';
 
 export class ApiError extends Error {
   constructor(message, status, validationErrors = null) {
@@ -22,13 +23,55 @@ export function setStoredToken(token) {
   }
 }
 
+export function getStoredRefreshToken() {
+  return localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+}
+
+export function setStoredRefreshToken(token) {
+  if (token) {
+    localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, token);
+  } else {
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+  }
+}
+
 let onUnauthorizedHandler = null;
+let inflightRefreshPromise = null;
 
 export function registerUnauthorizedHandler(handler) {
   onUnauthorizedHandler = handler;
 }
 
-async function request(path, options = {}) {
+async function tryRefreshAccessToken() {
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) {
+    return null;
+  }
+  if (!inflightRefreshPromise) {
+    inflightRefreshPromise = fetch(`${API_BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => null);
+        if (!data?.accessToken) return null;
+        setStoredToken(data.accessToken);
+        if (data.refreshToken) {
+          setStoredRefreshToken(data.refreshToken);
+        }
+        return data.accessToken;
+      })
+      .catch(() => null)
+      .finally(() => {
+        inflightRefreshPromise = null;
+      });
+  }
+  return inflightRefreshPromise;
+}
+
+async function request(path, options = {}, hasRetried = false) {
   const token = getStoredToken();
   const headers = new Headers(options.headers || {});
 
@@ -46,6 +89,18 @@ async function request(path, options = {}) {
 
   if (response.status === 204) {
     return null;
+  }
+
+  const isAuthEndpoint =
+    path.startsWith('/api/auth/login') ||
+    path.startsWith('/api/auth/register') ||
+    path.startsWith('/api/auth/refresh');
+
+  if (response.status === 401 && !hasRetried && !isAuthEndpoint) {
+    const newToken = await tryRefreshAccessToken();
+    if (newToken) {
+      return request(path, options, true);
+    }
   }
 
   const contentType = response.headers.get('content-type') || '';
@@ -104,6 +159,19 @@ export const authApi = {
       body: JSON.stringify(data),
     });
   },
+  refresh(refreshToken) {
+    return request('/api/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    });
+  },
+  logout(refreshToken) {
+    return fetch(`${API_BASE_URL}/api/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: refreshToken || '' }),
+    }).catch(() => {});
+  },
   me() {
     return request('/api/auth/me', {
       method: 'GET',
@@ -127,7 +195,7 @@ export const documentsApi = {
       method: 'DELETE',
     });
   },
-  upload(file, onProgress) {
+  upload(file, onProgress, allowedRoles = 'ROLE_USER,ROLE_ADMIN') {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${API_BASE_URL}/api/documents/upload`);
@@ -171,6 +239,9 @@ export const documentsApi = {
 
       const formData = new FormData();
       formData.append('file', file);
+      if (allowedRoles) {
+        formData.append('allowedRoles', allowedRoles);
+      }
       xhr.send(formData);
     });
   },
@@ -189,6 +260,14 @@ export const ragApi = {
   },
   history() {
     return request('/api/rag/history', {
+      method: 'GET',
+    });
+  },
+};
+
+export const adminApi = {
+  auditLogs() {
+    return request('/api/admin/audit-logs', {
       method: 'GET',
     });
   },

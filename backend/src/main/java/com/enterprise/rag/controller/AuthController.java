@@ -2,6 +2,7 @@ package com.enterprise.rag.controller;
 
 import com.enterprise.rag.dto.auth.AuthResponse;
 import com.enterprise.rag.dto.auth.LoginRequest;
+import com.enterprise.rag.dto.auth.RefreshTokenRequest;
 import com.enterprise.rag.dto.auth.RegisterRequest;
 import com.enterprise.rag.dto.auth.UserProfileResponse;
 import com.enterprise.rag.security.CustomUserDetails;
@@ -37,6 +38,17 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(authService.refresh(request));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshTokenRequest request) {
+        authService.logout(request);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")

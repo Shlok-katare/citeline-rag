@@ -1,0 +1,202 @@
+package com.enterprise.rag.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.enterprise.rag.dto.document.DocumentResponse;
+import com.enterprise.rag.entity.DocumentMetadata;
+import com.enterprise.rag.entity.DocumentStatus;
+import com.enterprise.rag.entity.Role;
+import com.enterprise.rag.entity.User;
+import com.enterprise.rag.exception.BadRequestException;
+import com.enterprise.rag.exception.DocumentProcessingException;
+import com.enterprise.rag.repository.DocumentMetadataRepository;
+import com.enterprise.rag.repository.UserRepository;
+import com.enterprise.rag.security.CustomUserDetails;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.transformer.splitter.TokenTextSplitter;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+
+@ExtendWith(MockitoExtension.class)
+class DocumentIngestionServiceTest {
+
+    @Mock
+    private DocumentMetadataRepository documentMetadataRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private VectorStore vectorStore;
+
+    private TokenTextSplitter tokenTextSplitter;
+    private CustomUserDetails adminDetails;
+    private User adminUser;
+
+    @BeforeEach
+    void setUp() {
+        tokenTextSplitter = TokenTextSplitter.builder()
+                .withChunkSize(80)
+                .withMinChunkSizeChars(20)
+                .withMinChunkLengthToEmbed(5)
+                .withMaxNumChunks(100)
+                .withKeepSeparator(true)
+                .build();
+
+        adminUser = new User("Admin", "admin@enterprise.com", "hashed", Role.ROLE_ADMIN);
+        adminUser.setId(UUID.randomUUID());
+        adminDetails = new CustomUserDetails(adminUser);
+    }
+
+    @Test
+    void ingestDocument_rejectsNonPdfFile() {
+        DocumentIngestionService service = new DocumentIngestionService(
+                documentMetadataRepository, userRepository, tokenTextSplitter, vectorStore, 50
+        );
+
+        MockMultipartFile txtFile = new MockMultipartFile(
+                "file",
+                "notes.txt",
+                MediaType.TEXT_PLAIN_VALUE,
+                "plain text content".getBytes(StandardCharsets.UTF_8)
+        );
+
+        assertThrows(BadRequestException.class, () -> service.ingestDocument(txtFile, adminDetails));
+    }
+
+    @Test
+    void ingestDocument_extractsSplitsEnrichesMetadataAndUpsertsVectors() {
+        UUID docId = UUID.randomUUID();
+        when(userRepository.findById(adminUser.getId())).thenReturn(Optional.of(adminUser));
+        when(documentMetadataRepository.save(any(DocumentMetadata.class))).thenAnswer(invocation -> {
+            DocumentMetadata meta = invocation.getArgument(0);
+            if (meta.getId() == null) {
+                meta.setId(docId);
+            }
+            return meta;
+        });
+
+        String repeatedParagraph = "Enterprise security policy mandates strict RBAC and zero hallucination controls. ".repeat(18);
+        List<Document> fakeExtractedDocs = List.of(
+                new Document(repeatedParagraph, Map.of("xmpTPg:NPages", "4"))
+        );
+
+        DocumentIngestionService service = new DocumentIngestionService(
+                documentMetadataRepository, userRepository, tokenTextSplitter, vectorStore, 40
+        ) {
+            @Override
+            protected List<Document> extractWithTika(byte[] fileBytes) {
+                return fakeExtractedDocs;
+            }
+        };
+
+        MockMultipartFile pdfFile = new MockMultipartFile(
+                "file",
+                "security-policy.pdf",
+                MediaType.APPLICATION_PDF_VALUE,
+                "%PDF-1.4\n%fake-pdf-payload".getBytes(StandardCharsets.UTF_8)
+        );
+
+        DocumentResponse response = service.ingestDocument(pdfFile, adminDetails);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Document>> chunksCaptor = ArgumentCaptor.forClass(List.class);
+        verify(vectorStore).add(chunksCaptor.capture());
+
+        List<Document> upsertedChunks = chunksCaptor.getValue();
+        assertTrue(upsertedChunks.size() >= 2);
+        assertEquals(DocumentStatus.INDEXED, response.status());
+        assertEquals(4, response.pageCount());
+        assertEquals(upsertedChunks.size(), response.chunkCount());
+        assertNotNull(response.indexedAt());
+
+        Document firstChunk = upsertedChunks.get(0);
+        assertEquals(docId.toString(), firstChunk.getMetadata().get("documentId"));
+        assertEquals("security-policy.pdf", firstChunk.getMetadata().get("fileName"));
+        assertEquals(1, firstChunk.getMetadata().get("pageNumber"));
+        assertEquals(0, firstChunk.getMetadata().get("chunkIndex"));
+    }
+
+    @Test
+    void ingestDocument_whenVectorStoreFails_marksDocumentFailed() {
+        UUID docId = UUID.randomUUID();
+        when(userRepository.findById(adminUser.getId())).thenReturn(Optional.of(adminUser));
+        when(documentMetadataRepository.save(any(DocumentMetadata.class))).thenAnswer(invocation -> {
+            DocumentMetadata meta = invocation.getArgument(0);
+            if (meta.getId() == null) {
+                meta.setId(docId);
+            }
+            return meta;
+        });
+        doThrow(new RuntimeException("Pinecone connection timeout")).when(vectorStore).add(any());
+
+        DocumentIngestionService service = new DocumentIngestionService(
+                documentMetadataRepository, userRepository, tokenTextSplitter, vectorStore, 40
+        ) {
+            @Override
+            protected List<Document> extractWithTika(byte[] fileBytes) {
+                return List.of(new Document("Valid enterprise knowledge chunk content for testing failure handling."));
+            }
+        };
+
+        MockMultipartFile pdfFile = new MockMultipartFile(
+                "file",
+                "handbook.pdf",
+                MediaType.APPLICATION_PDF_VALUE,
+                "%PDF-1.4\n%payload".getBytes(StandardCharsets.UTF_8)
+        );
+
+        assertThrows(DocumentProcessingException.class, () -> service.ingestDocument(pdfFile, adminDetails));
+
+        ArgumentCaptor<DocumentMetadata> metadataCaptor = ArgumentCaptor.forClass(DocumentMetadata.class);
+        verify(documentMetadataRepository, org.mockito.Mockito.atLeast(2)).save(metadataCaptor.capture());
+        DocumentMetadata lastSaved = metadataCaptor.getValue();
+        assertEquals(DocumentStatus.FAILED, lastSaved.getStatus());
+        assertTrue(lastSaved.getErrorMessage().contains("Pinecone connection timeout"));
+    }
+
+    @Test
+    void deleteDocument_deletesDeterministicVectorIdsAndMetadata() {
+        UUID docId = UUID.randomUUID();
+        DocumentMetadata metadata = new DocumentMetadata(
+                "handbook.pdf", MediaType.APPLICATION_PDF_VALUE, 1024L, adminUser
+        );
+        metadata.setId(docId);
+        metadata.setChunkCount(3);
+        metadata.setStatus(DocumentStatus.INDEXED);
+
+        when(documentMetadataRepository.findById(docId)).thenReturn(Optional.of(metadata));
+
+        DocumentIngestionService service = new DocumentIngestionService(
+                documentMetadataRepository, userRepository, tokenTextSplitter, vectorStore, 40
+        );
+        service.deleteDocument(docId);
+
+        List<String> expectedIds = List.of(
+                DocumentIngestionService.buildChunkVectorId(docId, 0),
+                DocumentIngestionService.buildChunkVectorId(docId, 1),
+                DocumentIngestionService.buildChunkVectorId(docId, 2)
+        );
+        verify(vectorStore).delete(expectedIds);
+        verify(documentMetadataRepository).delete(metadata);
+    }
+}

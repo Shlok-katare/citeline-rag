@@ -1,0 +1,17 @@
+# Compiled & build outputs
+target/
+build/
+dist/
+node_modules/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

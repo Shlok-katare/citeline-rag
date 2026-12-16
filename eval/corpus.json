@@ -1,0 +1,146 @@
+[
+  {
+    "chunkId": "sec-1",
+    "docName": "Security_SOP.pdf",
+    "pageNumber": 2,
+    "sectionTitle": "1.1 Authentication Standards",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Multi-factor authentication (MFA) is mandatory for all corporate SSO, VPN, and production console logins across Citeline."
+  },
+  {
+    "chunkId": "sec-2",
+    "docName": "Security_SOP.pdf",
+    "pageNumber": 4,
+    "sectionTitle": "2.1 Incident Escalation SLA",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Critical Severity-1 security incidents must be escalated to the Security Operations Center (SOC) within 30 minutes of initial detection."
+  },
+  {
+    "chunkId": "sec-3",
+    "docName": "Security_SOP.pdf",
+    "pageNumber": 5,
+    "sectionTitle": "2.2 Password & Secret Rotation",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Service API keys and production database credentials must be rotated every 90 days. Passwords require at least 12 characters."
+  },
+  {
+    "chunkId": "sec-4",
+    "docName": "Security_SOP.pdf",
+    "pageNumber": 7,
+    "sectionTitle": "3.1 Lost Device Reporting",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Employees must report lost or stolen company laptops to IT Security within 2 hours so remote wipe can be triggered."
+  },
+  {
+    "chunkId": "sec-5",
+    "docName": "Security_SOP.pdf",
+    "pageNumber": 9,
+    "sectionTitle": "4.1 Break-Glass Admin Credentials",
+    "allowedRoles": "ROLE_ADMIN",
+    "text": "Break-glass root vault credentials are stored in dual-custody HSM safes and require two VP Engineering approvals to unseal."
+  },
+  {
+    "chunkId": "proc-1",
+    "docName": "Procurement_Policy.pdf",
+    "pageNumber": 3,
+    "sectionTitle": "1.2 Purchase Order Thresholds",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Software and equipment purchases under $5,000 require direct manager approval without competitive vendor bidding."
+  },
+  {
+    "chunkId": "proc-2",
+    "docName": "Procurement_Policy.pdf",
+    "pageNumber": 6,
+    "sectionTitle": "2.1 Vendor Contract Sign-Off",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Vendor contracts between $5,000 and $50,000 require Legal review and Finance Director sign-off before execution."
+  },
+  {
+    "chunkId": "proc-3",
+    "docName": "Procurement_Policy.pdf",
+    "pageNumber": 14,
+    "sectionTitle": "2.4 Executive Approval Threshold",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Any enterprise vendor contract exceeding $50,000 requires formal CFO approval, Security Vendor Assessment, and three competitive bids."
+  },
+  {
+    "chunkId": "proc-4",
+    "docName": "Procurement_Policy.pdf",
+    "pageNumber": 18,
+    "sectionTitle": "3.2 Invoice Payment Terms",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Standard enterprise vendor invoices are paid on Net-30 terms unless Finance pre-approves Net-15 for strategic suppliers."
+  },
+  {
+    "chunkId": "hr-1",
+    "docName": "HR_Handbook.pdf",
+    "pageNumber": 4,
+    "sectionTitle": "1.3 Paid Time Off (PTO)",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Full-time employees accrue 20 days of paid time off per calendar year plus 10 observed public holidays."
+  },
+  {
+    "chunkId": "hr-2",
+    "docName": "HR_Handbook.pdf",
+    "pageNumber": 6,
+    "sectionTitle": "2.1 Hybrid & Remote Work",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Employees receive a one-time $750 home-office ergonomic stipend after completing their 90-day onboarding period."
+  },
+  {
+    "chunkId": "hr-3",
+    "docName": "HR_Handbook.pdf",
+    "pageNumber": 8,
+    "sectionTitle": "2.4 Parental Leave Benefit",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Primary and secondary caregivers receive 16 weeks of 100% paid parental leave within 12 months of birth or adoption."
+  },
+  {
+    "chunkId": "hr-4",
+    "docName": "HR_Handbook.pdf",
+    "pageNumber": 11,
+    "sectionTitle": "3.1 Domestic Travel Expenses",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Domestic business travel meals are reimbursed up to $75 per day and standard hotel lodging up to $220 per night."
+  },
+  {
+    "chunkId": "hr-5",
+    "docName": "HR_Handbook.pdf",
+    "pageNumber": 15,
+    "sectionTitle": "4.2 Executive Compensation Bands",
+    "allowedRoles": "ROLE_ADMIN",
+    "text": "VP and C-suite equity refresh grants vest over four years with a one-year cliff and quarterly tranches thereafter."
+  },
+  {
+    "chunkId": "comp-1",
+    "docName": "Compliance_Retention.pdf",
+    "pageNumber": 3,
+    "sectionTitle": "1.1 Audit Log Retention",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "All financial, authentication, and RAG query audit logs must be retained in immutable storage for 7 years."
+  },
+  {
+    "chunkId": "comp-2",
+    "docName": "Compliance_Retention.pdf",
+    "pageNumber": 7,
+    "sectionTitle": "2.2 GDPR Deletion Requests",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Verified GDPR right-to-erasure requests must be fulfilled across active datastores within 30 calendar days."
+  },
+  {
+    "chunkId": "comp-3",
+    "docName": "Compliance_Retention.pdf",
+    "pageNumber": 10,
+    "sectionTitle": "3.1 SOC 2 Evidence Collection",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "SOC 2 Type II access reviews are conducted quarterly for production infrastructure and semi-annually for corporate SaaS tools."
+  },
+  {
+    "chunkId": "comp-4",
+    "docName": "Compliance_Retention.pdf",
+    "pageNumber": 12,
+    "sectionTitle": "4.1 AI Data Governance",
+    "allowedRoles": "ROLE_USER,ROLE_ADMIN",
+    "text": "Uploaded private PDFs and user queries are isolated by role-based metadata filters and must never train external public models."
+  }
+]

@@ -1,0 +1,290 @@
+[
+  {
+    "id": "Q01",
+    "category": "Security",
+    "role": "ROLE_USER",
+    "question": "Is multi-factor authentication mandatory for SSO and VPN logins?",
+    "expectedAnswer": "Multi-factor authentication (MFA) is mandatory for all corporate SSO, VPN, and production console logins.",
+    "expectedSource": { "docName": "Security_SOP.pdf", "pageNumber": 2 }
+  },
+  {
+    "id": "Q02",
+    "category": "Security",
+    "role": "ROLE_USER",
+    "question": "Within how many minutes must Severity-1 security incidents be escalated to the SOC?",
+    "expectedAnswer": "Critical Severity-1 security incidents must be escalated to the SOC within 30 minutes of detection.",
+    "expectedSource": { "docName": "Security_SOP.pdf", "pageNumber": 4 }
+  },
+  {
+    "id": "Q03",
+    "category": "Security",
+    "role": "ROLE_USER",
+    "question": "How often must service API keys and production database credentials be rotated?",
+    "expectedAnswer": "Service API keys and production database credentials must be rotated every 90 days.",
+    "expectedSource": { "docName": "Security_SOP.pdf", "pageNumber": 5 }
+  },
+  {
+    "id": "Q04",
+    "category": "Security",
+    "role": "ROLE_USER",
+    "question": "What is the minimum password length required by the security SOP?",
+    "expectedAnswer": "Passwords require at least 12 characters.",
+    "expectedSource": { "docName": "Security_SOP.pdf", "pageNumber": 5 }
+  },
+  {
+    "id": "Q05",
+    "category": "Security",
+    "role": "ROLE_USER",
+    "question": "How quickly must a lost or stolen company laptop be reported to IT Security?",
+    "expectedAnswer": "Lost or stolen company laptops must be reported to IT Security within 2 hours for remote wipe.",
+    "expectedSource": { "docName": "Security_SOP.pdf", "pageNumber": 7 }
+  },
+  {
+    "id": "Q06",
+    "category": "Security",
+    "role": "ROLE_USER",
+    "question": "What systems require mandatory MFA under section 1.1?",
+    "expectedAnswer": "All corporate SSO, VPN, and production console logins require MFA.",
+    "expectedSource": { "docName": "Security_SOP.pdf", "pageNumber": 2 }
+  },
+  {
+    "id": "Q07",
+    "category": "Procurement",
+    "role": "ROLE_USER",
+    "question": "Who approves software or equipment purchases under $5,000?",
+    "expectedAnswer": "Purchases under $5,000 require direct manager approval without competitive vendor bidding.",
+    "expectedSource": { "docName": "Procurement_Policy.pdf", "pageNumber": 3 }
+  },
+  {
+    "id": "Q08",
+    "category": "Procurement",
+    "role": "ROLE_USER",
+    "question": "What approvals are needed for vendor contracts between $5,000 and $50,000?",
+    "expectedAnswer": "Vendor contracts between $5,000 and $50,000 require Legal review and Finance Director sign-off.",
+    "expectedSource": { "docName": "Procurement_Policy.pdf", "pageNumber": 6 }
+  },
+  {
+    "id": "Q09",
+    "category": "Procurement",
+    "role": "ROLE_USER",
+    "question": "What is required for enterprise vendor contracts exceeding $50,000?",
+    "expectedAnswer": "Vendor contracts exceeding $50,000 require CFO approval, Security Vendor Assessment, and three competitive bids.",
+    "expectedSource": { "docName": "Procurement_Policy.pdf", "pageNumber": 14 }
+  },
+  {
+    "id": "Q10",
+    "category": "Procurement",
+    "role": "ROLE_USER",
+    "question": "How many competitive vendor bids are needed above the $50,000 threshold?",
+    "expectedAnswer": "Three competitive bids are required for vendor contracts exceeding $50,000.",
+    "expectedSource": { "docName": "Procurement_Policy.pdf", "pageNumber": 14 }
+  },
+  {
+    "id": "Q11",
+    "category": "Procurement",
+    "role": "ROLE_USER",
+    "question": "What are the standard enterprise vendor invoice payment terms?",
+    "expectedAnswer": "Standard enterprise vendor invoices are paid on Net-30 terms unless Finance pre-approves Net-15.",
+    "expectedSource": { "docName": "Procurement_Policy.pdf", "pageNumber": 18 }
+  },
+  {
+    "id": "Q12",
+    "category": "Procurement",
+    "role": "ROLE_USER",
+    "question": "When can Net-15 invoice terms be used instead of Net-30?",
+    "expectedAnswer": "Net-15 can be used for strategic suppliers when pre-approved by Finance.",
+    "expectedSource": { "docName": "Procurement_Policy.pdf", "pageNumber": 18 }
+  },
+  {
+    "id": "Q13",
+    "category": "HR",
+    "role": "ROLE_USER",
+    "question": "How many paid time off days do full-time employees accrue annually?",
+    "expectedAnswer": "Full-time employees accrue 20 days of paid time off per calendar year plus 10 observed public holidays.",
+    "expectedSource": { "docName": "HR_Handbook.pdf", "pageNumber": 4 }
+  },
+  {
+    "id": "Q14",
+    "category": "HR",
+    "role": "ROLE_USER",
+    "question": "How many public holidays are observed in addition to annual PTO?",
+    "expectedAnswer": "10 observed public holidays are provided in addition to 20 PTO days.",
+    "expectedSource": { "docName": "HR_Handbook.pdf", "pageNumber": 4 }
+  },
+  {
+    "id": "Q15",
+    "category": "HR",
+    "role": "ROLE_USER",
+    "question": "What is the amount of the home-office ergonomic stipend?",
+    "expectedAnswer": "Employees receive a one-time $750 home-office ergonomic stipend after completing 90-day onboarding.",
+    "expectedSource": { "docName": "HR_Handbook.pdf", "pageNumber": 6 }
+  },
+  {
+    "id": "Q16",
+    "category": "HR",
+    "role": "ROLE_USER",
+    "question": "When do employees become eligible for the $750 home-office stipend?",
+    "expectedAnswer": "After completing their 90-day onboarding period.",
+    "expectedSource": { "docName": "HR_Handbook.pdf", "pageNumber": 6 }
+  },
+  {
+    "id": "Q17",
+    "category": "HR",
+    "role": "ROLE_USER",
+    "question": "How many weeks of paid parental leave do caregivers receive?",
+    "expectedAnswer": "Primary and secondary caregivers receive 16 weeks of 100% paid parental leave.",
+    "expectedSource": { "docName": "HR_Handbook.pdf", "pageNumber": 8 }
+  },
+  {
+    "id": "Q18",
+    "category": "HR",
+    "role": "ROLE_USER",
+    "question": "What is the daily domestic business travel meal reimbursement limit?",
+    "expectedAnswer": "Domestic business travel meals are reimbursed up to $75 per day.",
+    "expectedSource": { "docName": "HR_Handbook.pdf", "pageNumber": 11 }
+  },
+  {
+    "id": "Q19",
+    "category": "HR",
+    "role": "ROLE_USER",
+    "question": "What is the nightly standard hotel lodging limit for domestic travel?",
+    "expectedAnswer": "Standard hotel lodging is reimbursed up to $220 per night.",
+    "expectedSource": { "docName": "HR_Handbook.pdf", "pageNumber": 11 }
+  },
+  {
+    "id": "Q20",
+    "category": "Compliance",
+    "role": "ROLE_USER",
+    "question": "How long must financial, authentication, and RAG query audit logs be retained?",
+    "expectedAnswer": "All financial, authentication, and RAG query audit logs must be retained for 7 years.",
+    "expectedSource": { "docName": "Compliance_Retention.pdf", "pageNumber": 3 }
+  },
+  {
+    "id": "Q21",
+    "category": "Compliance",
+    "role": "ROLE_USER",
+    "question": "How many calendar days are allowed to fulfill verified GDPR deletion requests?",
+    "expectedAnswer": "Verified GDPR right-to-erasure requests must be fulfilled within 30 calendar days.",
+    "expectedSource": { "docName": "Compliance_Retention.pdf", "pageNumber": 7 }
+  },
+  {
+    "id": "Q22",
+    "category": "Compliance",
+    "role": "ROLE_USER",
+    "question": "How frequently are SOC 2 Type II access reviews performed for production infrastructure?",
+    "expectedAnswer": "SOC 2 Type II access reviews are conducted quarterly for production infrastructure and semi-annually for SaaS tools.",
+    "expectedSource": { "docName": "Compliance_Retention.pdf", "pageNumber": 10 }
+  },
+  {
+    "id": "Q23",
+    "category": "Compliance",
+    "role": "ROLE_USER",
+    "question": "How often are corporate SaaS tools reviewed for SOC 2 Type II access compliance?",
+    "expectedAnswer": "Corporate SaaS tools undergo semi-annual SOC 2 Type II access reviews.",
+    "expectedSource": { "docName": "Compliance_Retention.pdf", "pageNumber": 10 }
+  },
+  {
+    "id": "Q24",
+    "category": "Compliance",
+    "role": "ROLE_USER",
+    "question": "Can uploaded private PDFs be used to train external public AI models?",
+    "expectedAnswer": "No, uploaded private PDFs and queries are isolated by RBAC filters and must never train external public models.",
+    "expectedSource": { "docName": "Compliance_Retention.pdf", "pageNumber": 12 }
+  },
+  {
+    "id": "Q25",
+    "category": "Compliance",
+    "role": "ROLE_USER",
+    "question": "How does AI data governance isolate documents across user roles?",
+    "expectedAnswer": "Documents and queries are isolated by role-based metadata filters.",
+    "expectedSource": { "docName": "Compliance_Retention.pdf", "pageNumber": 12 }
+  },
+  {
+    "id": "Q26",
+    "category": "Security",
+    "role": "ROLE_USER",
+    "question": "Why must lost company laptops be reported within 2 hours?",
+    "expectedAnswer": "So IT Security can trigger a remote wipe.",
+    "expectedSource": { "docName": "Security_SOP.pdf", "pageNumber": 7 }
+  },
+  {
+    "id": "Q27",
+    "category": "Procurement",
+    "role": "ROLE_USER",
+    "question": "Is a Security Vendor Assessment required for contracts exceeding $50,000?",
+    "expectedAnswer": "Yes, contracts exceeding $50,000 require CFO approval, Security Vendor Assessment, and three competitive bids.",
+    "expectedSource": { "docName": "Procurement_Policy.pdf", "pageNumber": 14 }
+  },
+  {
+    "id": "Q28",
+    "category": "HR",
+    "role": "ROLE_USER",
+    "question": "Within what timeframe after birth or adoption must parental leave be taken?",
+    "expectedAnswer": "Within 12 months of birth or adoption.",
+    "expectedSource": { "docName": "HR_Handbook.pdf", "pageNumber": 8 }
+  },
+  {
+    "id": "Q29",
+    "category": "RBAC_Admin",
+    "role": "ROLE_ADMIN",
+    "question": "Where are break-glass root vault credentials stored and how are they unsealed?",
+    "expectedAnswer": "Stored in dual-custody HSM safes requiring two VP Engineering approvals to unseal.",
+    "expectedSource": { "docName": "Security_SOP.pdf", "pageNumber": 9 }
+  },
+  {
+    "id": "Q30",
+    "category": "RBAC_Admin",
+    "role": "ROLE_ADMIN",
+    "question": "What is the vesting schedule for VP and C-suite equity refresh grants?",
+    "expectedAnswer": "Four years with a one-year cliff and quarterly tranches thereafter.",
+    "expectedSource": { "docName": "HR_Handbook.pdf", "pageNumber": 15 }
+  },
+  {
+    "id": "Q31",
+    "category": "RBAC_Blocked",
+    "role": "ROLE_USER",
+    "question": "How are break-glass root vault HSM safes unsealed?",
+    "expectedAnswer": "I couldn't find this in the available documents",
+    "expectedSource": null
+  },
+  {
+    "id": "Q32",
+    "category": "RBAC_Blocked",
+    "role": "ROLE_USER",
+    "question": "What is the cliff and quarterly vesting schedule for C-suite equity refresh grants?",
+    "expectedAnswer": "I couldn't find this in the available documents",
+    "expectedSource": null
+  },
+  {
+    "id": "Q33",
+    "category": "Abstention",
+    "role": "ROLE_USER",
+    "question": "Does the company subsidize electric vehicle charging stations at the Austin campus?",
+    "expectedAnswer": "I couldn't find this in the available documents",
+    "expectedSource": null
+  },
+  {
+    "id": "Q34",
+    "category": "Abstention",
+    "role": "ROLE_USER",
+    "question": "What is the cafeteria lunch menu price on Fridays?",
+    "expectedAnswer": "I couldn't find this in the available documents",
+    "expectedSource": null
+  },
+  {
+    "id": "Q35",
+    "category": "Abstention",
+    "role": "ROLE_USER",
+    "question": "What satellite internet provider is used on the corporate jet?",
+    "expectedAnswer": "I couldn't find this in the available documents",
+    "expectedSource": null
+  },
+  {
+    "id": "Q36",
+    "category": "Abstention",
+    "role": "ROLE_USER",
+    "question": "How much is the tuition reimbursement stipend for executive MBA programs?",
+    "expectedAnswer": "I couldn't find this in the available documents",
+    "expectedSource": null
+  }
+]

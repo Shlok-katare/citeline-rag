@@ -1,8 +1,10 @@
-# Compiled & build outputs
+# Compiled & build outputs & local uploads
 target/
 build/
 dist/
 node_modules/
+uploads/
+backend/uploads/
 
 # Environment & secrets
 .env

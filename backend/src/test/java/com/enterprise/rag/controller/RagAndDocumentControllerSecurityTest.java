@@ -28,7 +28,10 @@ import com.enterprise.rag.security.JwtAuthenticationEntryPoint;
 import com.enterprise.rag.security.JwtAuthenticationFilter;
 import com.enterprise.rag.security.JwtService;
 import com.enterprise.rag.service.DocumentIngestionService;
+import com.enterprise.rag.service.DocumentIngestionService.StoredPdfFile;
 import com.enterprise.rag.service.RagQueryService;
+import com.enterprise.rag.dto.rag.QueryHistoryResponse;
+import com.enterprise.rag.dto.rag.RagFeedbackRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -108,7 +111,7 @@ class RagAndDocumentControllerSecurityTest {
                 4, 2, "ROLE_USER,ROLE_ADMIN", DocumentStatus.INDEXED, null, "admin@enterprise.com",
                 Instant.now(), Instant.now()
         );
-        when(documentIngestionService.ingestDocument(any(), any(), any())).thenReturn(response);
+        when(documentIngestionService.enqueueDocument(any(), any(), any())).thenReturn(response);
 
         MockMultipartFile file = new MockMultipartFile(
                 "file", "policy.pdf", MediaType.APPLICATION_PDF_VALUE,
@@ -161,6 +164,35 @@ class RagAndDocumentControllerSecurityTest {
         mockMvc.perform(get("/api/documents")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void streamDocumentPdf_asAuthorizedUser_returnsPdfBytes() throws Exception {
+        UUID docId = UUID.randomUUID();
+        when(documentIngestionService.loadDocumentFile(any(), any()))
+                .thenReturn(new StoredPdfFile("policy.pdf", "%PDF-1.4\n%test".getBytes(StandardCharsets.UTF_8)));
+
+        mockMvc.perform(get("/api/documents/{id}/file", docId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .contentType(MediaType.APPLICATION_PDF));
+    }
+
+    @Test
+    void submitFeedback_asOwner_returnsUpdatedHistory() throws Exception {
+        UUID queryId = UUID.randomUUID();
+        QueryHistoryResponse updated = new QueryHistoryResponse(
+                queryId, "Q", "A", "[]", 1, 1, 0, "UP", 95L, Instant.now()
+        );
+        when(ragQueryService.submitFeedback(any(), any(), any())).thenReturn(updated);
+
+        mockMvc.perform(post("/api/rag/history/{id}/feedback", queryId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RagFeedbackRequest("UP"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feedback").value("UP"));
     }
 
     @Test

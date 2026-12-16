@@ -180,4 +180,19 @@ class RagQueryServiceTest {
         assertEquals(4, response.citations().get(0).pageNumber());
         assertEquals("Time Off Policy", response.citations().get(0).sectionTitle());
     }
+
+    @Test
+    void submitFeedback_persistsNormalizedThumbsVoteForOwner() {
+        UUID queryId = UUID.randomUUID();
+        QueryHistory existing = new QueryHistory(
+                regularUser, "ROLE_USER", "Q?", "Ans.", "[]", 1, 1, 0, 120L
+        );
+        existing.setId(queryId);
+        when(queryHistoryRepository.findById(queryId)).thenReturn(Optional.of(existing));
+        when(queryHistoryRepository.save(any(QueryHistory.class))).thenAnswer(i -> i.getArgument(0));
+
+        var updated = ragQueryService.submitFeedback(queryId, "up", userDetails);
+
+        assertEquals("UP", updated.feedback());
+    }
 }

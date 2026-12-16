@@ -3,8 +3,11 @@ package com.enterprise.rag.controller;
 import com.enterprise.rag.dto.document.DocumentResponse;
 import com.enterprise.rag.security.CustomUserDetails;
 import com.enterprise.rag.service.DocumentIngestionService;
+import com.enterprise.rag.service.DocumentIngestionService.StoredPdfFile;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * REST endpoints for uploading, listing, inspecting, and deleting enterprise PDF documents.
+ * REST endpoints for uploading, listing, streaming, and deleting enterprise PDF documents.
  */
 @RestController
 @RequestMapping("/api/documents")
@@ -39,7 +42,7 @@ public class DocumentController {
             @RequestParam(value = "allowedRoles", required = false) String allowedRoles,
             @AuthenticationPrincipal CustomUserDetails uploader
     ) {
-        DocumentResponse response = documentIngestionService.ingestDocument(file, uploader, allowedRoles);
+        DocumentResponse response = documentIngestionService.enqueueDocument(file, uploader, allowedRoles);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -55,6 +58,19 @@ public class DocumentController {
     @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     public ResponseEntity<DocumentResponse> getDocument(@PathVariable UUID id) {
         return ResponseEntity.ok(documentIngestionService.getDocument(id));
+    }
+
+    @GetMapping("/{id}/file")
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
+    public ResponseEntity<byte[]> streamDocumentPdf(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails currentUser
+    ) {
+        StoredPdfFile pdf = documentIngestionService.loadDocumentFile(id, currentUser);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.inline().filename(pdf.fileName()).build());
+        return ResponseEntity.ok().headers(headers).body(pdf.bytes());
     }
 
     @DeleteMapping("/{id}")

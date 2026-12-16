@@ -18,6 +18,8 @@ import com.enterprise.rag.repository.UserRepository;
 import com.enterprise.rag.security.CustomUserDetails;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -31,14 +33,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Orchestrates PDF validation, page-by-page section-aware chunking, BM25 lexical persistence,
- * OpenAI/Gemini embedding generation, and Pinecone vector upsert.
+ * Orchestrates PDF validation, disk persistence for inline viewing, page-by-page section chunking,
+ * BM25 lexical persistence, and Pinecone vector upsert with QUEUED -> PROCESSING -> INDEXED states.
  */
 @Service
 public class DocumentIngestionService {
@@ -53,6 +59,8 @@ public class DocumentIngestionService {
     private final UserRepository userRepository;
     private final SectionAwareChunker sectionAwareChunker;
     private final VectorStore vectorStore;
+    private final Path uploadsDir;
+    private final ObjectProvider<AsyncIngestionWorker> asyncWorkerProvider;
 
     public DocumentIngestionService(
             DocumentMetadataRepository documentMetadataRepository,
@@ -61,11 +69,34 @@ public class DocumentIngestionService {
             SectionAwareChunker sectionAwareChunker,
             VectorStore vectorStore
     ) {
+        this(
+                documentMetadataRepository,
+                documentChunkRepository,
+                userRepository,
+                sectionAwareChunker,
+                vectorStore,
+                "uploads",
+                null
+        );
+    }
+
+    @Autowired
+    public DocumentIngestionService(
+            DocumentMetadataRepository documentMetadataRepository,
+            DocumentChunkRepository documentChunkRepository,
+            UserRepository userRepository,
+            SectionAwareChunker sectionAwareChunker,
+            VectorStore vectorStore,
+            @Value("${app.storage.uploads-dir:uploads}") String uploadsDir,
+            ObjectProvider<AsyncIngestionWorker> asyncWorkerProvider
+    ) {
         this.documentMetadataRepository = documentMetadataRepository;
         this.documentChunkRepository = documentChunkRepository;
         this.userRepository = userRepository;
         this.sectionAwareChunker = sectionAwareChunker;
         this.vectorStore = vectorStore;
+        this.uploadsDir = Paths.get(uploadsDir).toAbsolutePath().normalize();
+        this.asyncWorkerProvider = asyncWorkerProvider;
     }
 
     public DocumentResponse ingestDocument(MultipartFile file, CustomUserDetails uploader) {
@@ -77,6 +108,42 @@ public class DocumentIngestionService {
             CustomUserDetails uploader,
             String allowedRoles
     ) {
+        PreparedUpload prepared = prepareUpload(file, uploader, allowedRoles);
+        DocumentMetadata metadata = prepared.metadata();
+        return processPreparedUpload(metadata, prepared.fileBytes(), prepared.fileName(), prepared.normalizedRoles(), uploader.getEmail());
+    }
+
+    public DocumentResponse enqueueDocument(
+            MultipartFile file,
+            CustomUserDetails uploader,
+            String allowedRoles
+    ) {
+        PreparedUpload prepared = prepareUpload(file, uploader, allowedRoles);
+        DocumentMetadata metadata = prepared.metadata();
+
+        AsyncIngestionWorker worker = asyncWorkerProvider != null ? asyncWorkerProvider.getIfAvailable() : null;
+        if (worker != null) {
+            worker.processAsync(metadata.getId(), prepared.fileBytes(), prepared.fileName(), prepared.normalizedRoles());
+            return DocumentResponse.from(metadata, uploader.getEmail());
+        }
+
+        return processPreparedUpload(metadata, prepared.fileBytes(), prepared.fileName(), prepared.normalizedRoles(), uploader.getEmail());
+    }
+
+    public void processQueuedDocument(UUID documentId, byte[] fileBytes, String fileName, String allowedRoles) {
+        DocumentMetadata metadata = documentMetadataRepository.findById(documentId).orElse(null);
+        if (metadata == null) {
+            return;
+        }
+        String uploaderEmail = metadata.getUploadedBy() != null ? metadata.getUploadedBy().getEmail() : null;
+        try {
+            processPreparedUpload(metadata, fileBytes, fileName, allowedRoles, uploaderEmail);
+        } catch (Exception ex) {
+            log.warn("Async ingestion ended with failure for document id={}: {}", documentId, ex.getMessage());
+        }
+    }
+
+    private PreparedUpload prepareUpload(MultipartFile file, CustomUserDetails uploader, String allowedRoles) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Uploaded PDF file must not be empty");
         }
@@ -92,7 +159,6 @@ public class DocumentIngestionService {
         validatePdfFile(fileName, file.getContentType(), fileBytes);
 
         String normalizedRoles = normalizeAllowedRoles(allowedRoles);
-
         User user = userRepository.findById(uploader.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Uploader account not found"));
 
@@ -103,6 +169,24 @@ public class DocumentIngestionService {
                 user,
                 normalizedRoles
         );
+        metadata.setStatus(DocumentStatus.QUEUED);
+        metadata = documentMetadataRepository.save(metadata);
+
+        String storedPath = persistPdfToDisk(metadata.getId(), fileBytes);
+        if (storedPath != null) {
+            metadata.setStoragePath(storedPath);
+            metadata = documentMetadataRepository.save(metadata);
+        }
+        return new PreparedUpload(metadata, fileBytes, fileName, normalizedRoles);
+    }
+
+    private DocumentResponse processPreparedUpload(
+            DocumentMetadata metadata,
+            byte[] fileBytes,
+            String fileName,
+            String normalizedRoles,
+            String uploaderEmail
+    ) {
         metadata.setStatus(DocumentStatus.PROCESSING);
         metadata = documentMetadataRepository.save(metadata);
 
@@ -165,7 +249,7 @@ public class DocumentIngestionService {
                     "Indexed document '{}' (id={}, pages={}, chunks={}, roles={})",
                     fileName, metadata.getId(), parsedPdf.pageCount(), vectorDocuments.size(), normalizedRoles
             );
-            return DocumentResponse.from(metadata, uploader.getEmail());
+            return DocumentResponse.from(metadata, uploaderEmail);
         } catch (BadRequestException | DocumentProcessingException ex) {
             markIngestionFailed(metadata, ex.getMessage());
             throw ex;
@@ -201,6 +285,33 @@ public class DocumentIngestionService {
         return DocumentResponse.from(metadata);
     }
 
+    @Transactional(readOnly = true)
+    public StoredPdfFile loadDocumentFile(UUID documentId, CustomUserDetails currentUser) {
+        DocumentMetadata metadata = documentMetadataRepository.findById(documentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id: " + documentId));
+
+        boolean isAdmin = currentUser != null && currentUser.getRole() == Role.ROLE_ADMIN;
+        String roles = metadata.getAllowedRoles() != null ? metadata.getAllowedRoles() : "ROLE_USER,ROLE_ADMIN";
+        if (!isAdmin && !roles.contains(Role.ROLE_USER.name())) {
+            throw new AccessDeniedException("You do not have permission to view this restricted document");
+        }
+
+        if (metadata.getStoragePath() == null || metadata.getStoragePath().isBlank()) {
+            throw new ResourceNotFoundException("PDF file payload is not stored for document: " + metadata.getFileName());
+        }
+
+        Path path = Paths.get(metadata.getStoragePath()).toAbsolutePath().normalize();
+        if (!Files.exists(path)) {
+            throw new ResourceNotFoundException("Stored PDF file no longer exists on disk");
+        }
+
+        try {
+            return new StoredPdfFile(metadata.getFileName(), Files.readAllBytes(path));
+        } catch (IOException ex) {
+            throw new DocumentProcessingException("Failed to read stored PDF file", ex);
+        }
+    }
+
     @Transactional
     public void deleteDocument(UUID documentId) {
         DocumentMetadata metadata = documentMetadataRepository.findById(documentId)
@@ -213,6 +324,14 @@ public class DocumentIngestionService {
                     .toList();
             vectorStore.delete(vectorIds);
             log.info("Deleted {} vectors from Pinecone for document id={}", vectorIds.size(), documentId);
+        }
+
+        if (metadata.getStoragePath() != null && !metadata.getStoragePath().isBlank()) {
+            try {
+                Files.deleteIfExists(Paths.get(metadata.getStoragePath()));
+            } catch (IOException ex) {
+                log.warn("Failed to delete stored PDF at {}: {}", metadata.getStoragePath(), ex.getMessage());
+            }
         }
 
         documentChunkRepository.deleteByDocId(documentId);
@@ -237,6 +356,18 @@ public class DocumentIngestionService {
             return "ROLE_ADMIN";
         }
         return "ROLE_USER,ROLE_ADMIN";
+    }
+
+    private String persistPdfToDisk(UUID documentId, byte[] fileBytes) {
+        try {
+            Files.createDirectories(uploadsDir);
+            Path target = uploadsDir.resolve(documentId + ".pdf");
+            Files.write(target, fileBytes);
+            return target.toString();
+        } catch (IOException ex) {
+            log.warn("Could not persist PDF {} to uploads directory: {}", documentId, ex.getMessage());
+            return null;
+        }
     }
 
     private byte[] readFileBytes(MultipartFile file) {
@@ -285,5 +416,16 @@ public class DocumentIngestionService {
         metadata.setStatus(DocumentStatus.FAILED);
         metadata.setErrorMessage(truncated);
         documentMetadataRepository.save(metadata);
+    }
+
+    private record PreparedUpload(
+            DocumentMetadata metadata,
+            byte[] fileBytes,
+            String fileName,
+            String normalizedRoles
+    ) {
+    }
+
+    public record StoredPdfFile(String fileName, byte[] bytes) {
     }
 }

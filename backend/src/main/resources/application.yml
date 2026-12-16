@@ -75,3 +75,5 @@ app:
     min-confidence-threshold: ${RAG_MIN_CONFIDENCE_THRESHOLD:0.15}
     cohere-api-key: ${COHERE_API_KEY:}
     cohere-model: ${COHERE_RERANK_MODEL:rerank-v3.5}
+  storage:
+    uploads-dir: ${UPLOADS_DIR:uploads}

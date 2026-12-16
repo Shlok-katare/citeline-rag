@@ -81,6 +81,20 @@ export default function AdminDocumentsPanel() {
   }, [loadDocuments]);
 
   useEffect(() => {
+    const hasPending = documents.some(
+      (doc) => doc.status === 'QUEUED' || doc.status === 'PROCESSING'
+    );
+    if (!hasPending) return undefined;
+    const timer = setInterval(() => {
+      documentsApi
+        .list()
+        .then((list) => setDocuments(Array.isArray(list) ? list : []))
+        .catch(() => {});
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [documents]);
+
+  useEffect(() => {
     if (viewMode === 'audit') {
       loadAuditLogs();
     }

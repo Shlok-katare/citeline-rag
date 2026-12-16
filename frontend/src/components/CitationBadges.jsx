@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, FileText, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  FileText,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 
 /**
  * Renders LLM answer text with interactive inline [doc_name, p. X] (and legacy [Source N]) citation pills.
@@ -100,6 +108,7 @@ export function CitationBadges({
   citations = [],
   activeIndex,
   onSelect,
+  onOpenPdf,
   verifiedClaimsCount,
   unsupportedClaimsCount,
 }) {
@@ -242,8 +251,20 @@ export function CitationBadges({
           </p>
 
           {activeCitation.documentId && (
-            <div className="text-[10px] font-mono text-zinc-400">
-              docId: {activeCitation.documentId}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="text-[10px] font-mono text-zinc-400">
+                docId: {activeCitation.documentId}
+              </div>
+              {onOpenPdf && (
+                <button
+                  type="button"
+                  onClick={() => onOpenPdf(activeCitation)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#14b8a6] hover:bg-teal-400 text-zinc-950 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14b8a6]"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Open PDF at Page {activeCitation.pageNumber ?? 1}
+                </button>
+              )}
             </div>
           )}
         </div>

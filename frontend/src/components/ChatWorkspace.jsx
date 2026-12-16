@@ -14,11 +14,14 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
 import { documentsApi, ragApi } from '../api/client';
 import { AnswerWithCitationBadges, CitationBadges } from './CitationBadges';
+import PdfViewerModal from './PdfViewerModal';
 
 const SAMPLE_QUESTIONS = [
   'Summarize the key security and access control policies in the documents.',
@@ -49,6 +52,13 @@ export default function ChatWorkspace({ health }) {
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [activeCitationByMsg, setActiveCitationByMsg] = useState({});
+  const [pdfViewer, setPdfViewer] = useState({
+    open: false,
+    documentId: null,
+    fileName: '',
+    pageNumber: 1,
+    snippet: '',
+  });
   const messagesEndRef = useRef(null);
 
   const indexedDocs = useMemo(
@@ -110,6 +120,7 @@ export default function ChatWorkspace({ health }) {
         content: response.answer,
         citations: response.citations || [],
         claims: response.claims || [],
+        feedback: null,
         verifiedClaimsCount: response.verifiedClaimsCount ?? 0,
         unsupportedClaimsCount: response.unsupportedClaimsCount ?? 0,
         retrievedChunksCount: response.retrievedChunksCount ?? 0,
@@ -151,6 +162,35 @@ export default function ChatWorkspace({ health }) {
     }
   };
 
+  const handleFeedback = async (msg, vote) => {
+    if (!msg.queryId) return;
+    const nextVote = msg.feedback === vote ? 'NONE' : vote;
+    const optimisticVote = nextVote === 'NONE' ? null : nextVote;
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, feedback: optimisticVote } : m))
+    );
+    try {
+      await ragApi.feedback(msg.queryId, nextVote);
+      ragApi
+        .history()
+        .then((items) => setHistory(Array.isArray(items) ? items : []))
+        .catch(() => {});
+    } catch {
+      // Revert silently if persistence fails
+    }
+  };
+
+  const openCitationInPdf = (citation) => {
+    if (!citation?.documentId) return;
+    setPdfViewer({
+      open: true,
+      documentId: citation.documentId,
+      fileName: citation.fileName || 'Document.pdf',
+      pageNumber: citation.pageNumber || 1,
+      snippet: citation.snippet || '',
+    });
+  };
+
   const loadHistoryItem = (item) => {
     const citations = parseHistoryCitations(item.citedDocuments);
     setMessages([
@@ -166,6 +206,7 @@ export default function ChatWorkspace({ health }) {
         role: 'assistant',
         content: item.answer,
         citations,
+        feedback: item.feedback || null,
         verifiedClaimsCount: item.verifiedClaimsCount ?? undefined,
         unsupportedClaimsCount: item.unsupportedClaimsCount ?? undefined,
         retrievedChunksCount: item.retrievedChunksCount ?? citations.length,
@@ -421,31 +462,64 @@ export default function ChatWorkspace({ health }) {
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(msg)}
-                      className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-white px-2 py-0.5 rounded-md hover:bg-slate-800 transition"
-                    >
-                      {copiedId === msg.id ? (
+                    <div className="flex items-center gap-1">
+                      {msg.queryId && (
                         <>
-                          <Check className="w-3 h-3 text-emerald-400" />
-                          <span className="text-emerald-300">Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>Copy</span>
+                          <button
+                            type="button"
+                            onClick={() => handleFeedback(msg, 'UP')}
+                            aria-label="Helpful answer"
+                            className={`p-1 rounded-md border transition ${
+                              msg.feedback === 'UP'
+                                ? 'bg-[#14b8a6]/20 border-[#14b8a6]/50 text-[#14b8a6]'
+                                : 'border-transparent text-zinc-400 hover:text-white hover:bg-zinc-800'
+                            }`}
+                          >
+                            <ThumbsUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleFeedback(msg, 'DOWN')}
+                            aria-label="Not helpful"
+                            className={`p-1 rounded-md border transition ${
+                              msg.feedback === 'DOWN'
+                                ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+                                : 'border-transparent text-zinc-400 hover:text-white hover:bg-zinc-800'
+                            }`}
+                          >
+                            <ThumbsDown className="w-3.5 h-3.5" />
+                          </button>
                         </>
                       )}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(msg)}
+                        className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-white px-2 py-0.5 rounded-md hover:bg-slate-800 transition"
+                      >
+                        {copiedId === msg.id ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-400" />
+                            <span className="text-emerald-300">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   <AnswerWithCitationBadges
                     answer={msg.content}
                     citations={msg.citations}
-                    onSelectCitation={(idx) =>
-                      setActiveCitationByMsg((prev) => ({ ...prev, [msg.id]: idx }))
-                    }
+                    onSelectCitation={(idx, citation) => {
+                      setActiveCitationByMsg((prev) => ({ ...prev, [msg.id]: idx }));
+                      if (citation?.documentId) {
+                        openCitationInPdf(citation);
+                      }
+                    }}
                   />
 
                   <CitationBadges
@@ -456,6 +530,7 @@ export default function ChatWorkspace({ health }) {
                     onSelect={(idx) =>
                       setActiveCitationByMsg((prev) => ({ ...prev, [msg.id]: idx }))
                     }
+                    onOpenPdf={openCitationInPdf}
                   />
                 </div>
               </div>
@@ -555,8 +630,10 @@ export default function ChatWorkspace({ health }) {
                 >
                   <p className="text-xs font-medium text-slate-200 line-clamp-2">{item.question}</p>
                   <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
-                    <span>
+                    <span className="inline-flex items-center gap-1.5">
                       {citations.length} source{citations.length === 1 ? '' : 's'}
+                      {item.feedback === 'UP' && <ThumbsUp className="w-2.5 h-2.5 text-[#14b8a6]" />}
+                      {item.feedback === 'DOWN' && <ThumbsDown className="w-2.5 h-2.5 text-rose-400" />}
                     </span>
                     <span>{item.latencyMs ?? 0} ms</span>
                   </div>
@@ -566,6 +643,15 @@ export default function ChatWorkspace({ health }) {
           </div>
         </aside>
       )}
+
+      <PdfViewerModal
+        open={pdfViewer.open}
+        onClose={() => setPdfViewer((prev) => ({ ...prev, open: false }))}
+        documentId={pdfViewer.documentId}
+        fileName={pdfViewer.fileName}
+        initialPage={pdfViewer.pageNumber}
+        highlightSnippet={pdfViewer.snippet}
+      />
     </div>
   );
 }

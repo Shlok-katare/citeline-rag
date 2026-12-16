@@ -20,10 +20,13 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -169,6 +172,25 @@ public class RagQueryService {
         return queryHistoryRepository.findByUserIdOrderByCreatedAtDesc(currentUser.getId()).stream()
                 .map(QueryHistoryResponse::from)
                 .toList();
+    }
+
+    @Transactional
+    public QueryHistoryResponse submitFeedback(
+            UUID queryId,
+            String rawFeedback,
+            CustomUserDetails currentUser
+    ) {
+        QueryHistory history = queryHistoryRepository.findById(queryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Query record not found: " + queryId));
+
+        if (history.getUser() == null || !history.getUser().getId().equals(currentUser.getId())) {
+            throw new AccessDeniedException("Cannot submit feedback on another user's query");
+        }
+
+        String normalized = rawFeedback == null ? "NONE" : rawFeedback.trim().toUpperCase(Locale.ROOT);
+        history.setFeedback("NONE".equals(normalized) ? null : normalized);
+        QueryHistory saved = queryHistoryRepository.save(history);
+        return QueryHistoryResponse.from(saved);
     }
 
     private List<CitationDto> extractCitations(List<RetrievalCandidate> chunks) {

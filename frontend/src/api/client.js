@@ -195,6 +195,35 @@ export const documentsApi = {
       method: 'DELETE',
     });
   },
+  async fetchPdfBytes(id) {
+    const runFetch = async () => {
+      const token = getStoredToken();
+      const headers = new Headers();
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+      return fetch(`${API_BASE_URL}/api/documents/${id}/file`, { headers });
+    };
+
+    let response = await runFetch();
+    if (response.status === 401) {
+      const refreshed = await tryRefreshAccessToken();
+      if (refreshed) {
+        response = await runFetch();
+      }
+    }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      if (response.status === 401 && onUnauthorizedHandler) {
+        onUnauthorizedHandler();
+      }
+      throw new ApiError(
+        (payload && payload.message) || `Unable to load PDF (${response.status})`,
+        response.status
+      );
+    }
+    return response.arrayBuffer();
+  },
   upload(file, onProgress, allowedRoles = 'ROLE_USER,ROLE_ADMIN') {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -261,6 +290,12 @@ export const ragApi = {
   history() {
     return request('/api/rag/history', {
       method: 'GET',
+    });
+  },
+  feedback(queryId, feedback) {
+    return request(`/api/rag/history/${queryId}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify({ feedback }),
     });
   },
 };

@@ -12,26 +12,40 @@ const PIPELINE_SPECS = [
   {
     icon: ShieldCheck,
     title: 'JWT & RBAC Auth',
-    detail: 'Stateless HS256 tokens; ROLE_ADMIN manages PDFs, ROLE_USER queries.',
+    detail: 'Short-lived JWTs with retrieval-time role enforcement.',
   },
   {
     icon: FileText,
-    title: 'Apache Tika + Chunking',
-    detail: 'PDF text & page extraction split into ~500-token overlapping chunks.',
+    title: 'Section-Aware Chunking',
+    detail: 'PDF parsing with 10-15% overlap and page/section metadata.',
   },
   {
     icon: Database,
-    title: 'Pinecone Vector Index',
-    detail: '1536-dimension cosine similarity top-K retrieval with metadata filters.',
+    title: 'Hybrid BM25 + Pinecone',
+    detail: 'Lexical BM25 + 1536d vectors fused with RRF and reranked.',
   },
   {
     icon: BookOpenCheck,
-    title: 'Cited Grounded Answers',
-    detail: 'Context-only synthesis returning exact document, page, and excerpt proof.',
+    title: 'Verified Citations',
+    detail: 'Claim-level grounding verification against retrieved passages.',
   },
 ];
 
 const TECH_STACK = ['Spring Boot 3.4', 'Spring AI', 'Pinecone', 'PostgreSQL', 'React'];
+
+function statusDotClass(status, checking) {
+  if (checking) return 'bg-zinc-400 animate-pulse';
+  if (status === 'UP') return 'bg-emerald-500';
+  if (status === 'DEGRADED') return 'bg-amber-400';
+  return 'bg-red-500';
+}
+
+function statusLabel(status, checking) {
+  if (checking) return 'Checking system health...';
+  if (status === 'UP') return 'System Operational';
+  if (status === 'DEGRADED') return 'System Degraded';
+  return 'System Unavailable';
+}
 
 export default function SystemHealthModal({ open, onClose, health, onRefresh }) {
   useEffect(() => {
@@ -47,8 +61,9 @@ export default function SystemHealthModal({ open, onClose, health, onRefresh }) 
 
   if (!open) return null;
 
-  const isOnline = health?.online;
-  const isChecking = health?.checking;
+  const overallStatus = health?.status || 'DOWN';
+  const isChecking = Boolean(health?.checking);
+  const checks = health?.info?.checks || {};
 
   return (
     <div
@@ -67,15 +82,15 @@ export default function SystemHealthModal({ open, onClose, health, onRefresh }) 
             <h2 className="text-sm font-semibold text-zinc-100">
               System Architecture &amp; Health
             </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Live backend telemetry and enterprise RAG pipeline specifications
+            <p className="text-xs text-zinc-300 mt-0.5">
+              Live database, vector index, and LLM reachability telemetry
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition"
+            className="p-1.5 rounded-lg text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14b8a6] transition"
           >
             <X className="w-4 h-4" />
           </button>
@@ -86,32 +101,18 @@ export default function SystemHealthModal({ open, onClose, health, onRefresh }) 
           <div className="rounded-xl bg-[#18181B] border border-zinc-800 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isChecking
-                      ? 'bg-zinc-400 animate-pulse'
-                      : isOnline
-                      ? 'bg-emerald-500'
-                      : 'bg-red-500'
-                  }`}
-                />
+                <span className={`w-2 h-2 rounded-full ${statusDotClass(overallStatus, isChecking)}`} />
                 <span className="text-xs font-medium text-zinc-100">
-                  {isChecking
-                    ? 'Checking backend health...'
-                    : isOnline
-                    ? 'System Operational'
-                    : 'Backend Offline'}
+                  {statusLabel(overallStatus, isChecking)}
                 </span>
-                <span className="text-[11px] font-mono text-zinc-500">
-                  http://localhost:8080/api/health
-                </span>
+                <span className="text-[11px] font-mono text-zinc-400">/api/health</span>
               </div>
 
               <button
                 type="button"
                 onClick={onRefresh}
                 disabled={isChecking}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-800 text-xs text-zinc-300 transition disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-xs text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14b8a6] transition disabled:opacity-60"
               >
                 <RefreshCw className={`w-3 h-3 ${isChecking ? 'animate-spin' : ''}`} />
                 <span>Refresh</span>
@@ -119,32 +120,27 @@ export default function SystemHealthModal({ open, onClose, health, onRefresh }) 
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div className="rounded-lg bg-[#0C0C0E] border border-zinc-800/80 px-3 py-2">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-500">Database</div>
-                <div className="mt-0.5 font-mono text-[11px] text-zinc-300 truncate">
-                  {health?.info?.database || (isOnline ? 'PostgreSQL Connected' : 'Unavailable')}
-                </div>
-              </div>
-              <div className="rounded-lg bg-[#0C0C0E] border border-zinc-800/80 px-3 py-2">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-500">
-                  Vector Store
-                </div>
-                <div className="mt-0.5 font-mono text-[11px] text-zinc-300 truncate">
-                  {health?.info?.vectorStore || 'Pinecone (enterprise-rag)'}
-                </div>
-              </div>
-              <div className="rounded-lg bg-[#0C0C0E] border border-zinc-800/80 px-3 py-2">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-500">Inference</div>
-                <div className="mt-0.5 font-mono text-[11px] text-zinc-300 truncate">
-                  {health?.info?.chatModel || 'gemini-3.5-flash-lite'}
-                </div>
-              </div>
+              <SubsystemCard
+                label="Database"
+                status={checks.database?.status || (overallStatus === 'DOWN' ? 'DOWN' : 'UP')}
+                detail={health?.info?.database || 'PostgreSQL unreachable'}
+              />
+              <SubsystemCard
+                label="Vector Store"
+                status={checks.vectorStore?.status || 'DOWN'}
+                detail={health?.info?.vectorStore || 'Pinecone unreachable'}
+              />
+              <SubsystemCard
+                label="LLM Endpoint"
+                status={checks.llm?.status || 'DOWN'}
+                detail={health?.info?.llm || 'LLM endpoint unreachable'}
+              />
             </div>
           </div>
 
           {/* 4 Pipeline Specs */}
           <div className="space-y-2.5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
               Pipeline Architecture
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -156,14 +152,14 @@ export default function SystemHealthModal({ open, onClose, health, onRefresh }) 
                     className="rounded-xl bg-[#18181B] border border-zinc-800 p-3 flex items-start gap-2.5"
                   >
                     <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0 mt-0.5">
-                      <Icon className="w-3.5 h-3.5 text-zinc-400" />
+                      <Icon className="w-3.5 h-3.5 text-[#14b8a6]" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-zinc-100 flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] text-zinc-500">0{index + 1}</span>
+                        <span className="font-mono text-[10px] text-zinc-400">0{index + 1}</span>
                         <span>{spec.title}</span>
                       </div>
-                      <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
+                      <p className="text-[11px] text-zinc-300 mt-0.5 leading-relaxed">
                         {spec.detail}
                       </p>
                     </div>
@@ -175,12 +171,12 @@ export default function SystemHealthModal({ open, onClose, health, onRefresh }) 
 
           {/* Tech Stack Tags */}
           <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-zinc-500">Core Stack</span>
+            <span className="text-[11px] text-zinc-400">Core Stack</span>
             <div className="flex flex-wrap gap-1.5">
               {TECH_STACK.map((tech) => (
                 <span
                   key={tech}
-                  className="px-2 py-0.5 rounded-md bg-[#18181B] border border-zinc-800 text-[11px] font-mono text-zinc-400"
+                  className="px-2 py-0.5 rounded-md bg-[#18181B] border border-zinc-800 text-[11px] font-mono text-zinc-300"
                 >
                   {tech}
                 </span>
@@ -188,6 +184,23 @@ export default function SystemHealthModal({ open, onClose, health, onRefresh }) 
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function SubsystemCard({ label, status, detail }) {
+  const isUp = status === 'UP';
+  return (
+    <div className="rounded-lg bg-[#0C0C0E] border border-zinc-800/80 px-3 py-2">
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-[10px] uppercase tracking-wider text-zinc-400">{label}</span>
+        <span
+          className={`w-1.5 h-1.5 rounded-full ${isUp ? 'bg-emerald-500' : 'bg-red-500'}`}
+        />
+      </div>
+      <div className="mt-1 font-mono text-[11px] text-zinc-200 truncate" title={detail}>
+        {detail}
       </div>
     </div>
   );

@@ -78,8 +78,16 @@ async function request(path, options = {}) {
 }
 
 export const healthApi = {
-  check() {
-    return request('/api/health', { method: 'GET' });
+  async check() {
+    const response = await fetch(`${API_BASE_URL}/api/health`);
+    const payload = await response.json().catch(() => null);
+    if (payload && typeof payload === 'object' && payload.checks) {
+      return payload;
+    }
+    throw new ApiError(
+      (payload && payload.message) || 'Backend API unreachable',
+      response.status
+    );
   },
 };
 

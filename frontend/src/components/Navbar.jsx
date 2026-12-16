@@ -1,5 +1,6 @@
-import { Cpu, FileUp, LogOut, MessageSquareText, ShieldCheck, Sparkles } from 'lucide-react';
+import { Cpu, FileUp, LogOut, MessageSquareText, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import CitelineLogo from './CitelineLogo';
 
 function getInitials(name, email) {
   if (name && name.trim()) {
@@ -13,32 +14,32 @@ export default function Navbar({ activeTab, onChangeTab, health, onOpenArchitect
   const { user, isAdmin, logout } = useAuth();
   const initials = getInitials(user?.fullName, user?.email);
 
+  const healthDot =
+    health?.status === 'UP'
+      ? 'bg-emerald-400'
+      : health?.status === 'DEGRADED'
+      ? 'bg-amber-400'
+      : 'bg-red-400';
+
   return (
-    <header className="h-14 border-b border-white/[0.08] bg-[#060913]/90 backdrop-blur-xl sticky top-0 z-30">
+    <header className="h-14 border-b border-zinc-800/80 bg-[#09090B]/95 backdrop-blur-xl sticky top-0 z-30">
       <div className="max-w-[1440px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-4 sm:gap-6">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/25">
-              <Sparkles className="w-4 h-4 text-white" />
-            </div>
-            <div className="leading-tight">
-              <span className="font-bold text-sm sm:text-base tracking-tight text-white">
-                Enterprise<span className="text-indigo-400">RAG</span>
-              </span>
-              <span className="hidden lg:inline-block ml-2 text-[10px] font-mono text-slate-500">
-                v1.0
-              </span>
-            </div>
+            <CitelineLogo />
+            <span className="font-semibold text-sm sm:text-base tracking-tight text-zinc-100">
+              Citeline
+            </span>
           </div>
 
-          <nav className="flex items-center gap-1 rounded-xl bg-slate-900/90 p-1 border border-white/[0.06]">
+          <nav className="flex items-center gap-1 rounded-xl bg-zinc-900/90 p-1 border border-zinc-800">
             <button
               type="button"
               onClick={() => onChangeTab('chat')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14b8a6] ${
                 activeTab === 'chat'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-[#14b8a6] text-zinc-950'
+                  : 'text-zinc-300 hover:text-zinc-100'
               }`}
             >
               <MessageSquareText className="w-3.5 h-3.5" />
@@ -49,10 +50,10 @@ export default function Navbar({ activeTab, onChangeTab, health, onOpenArchitect
               <button
                 type="button"
                 onClick={() => onChangeTab('documents')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14b8a6] ${
                   activeTab === 'documents'
-                    ? 'bg-emerald-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-[#14b8a6] text-zinc-950'
+                    : 'text-zinc-300 hover:text-zinc-100'
                 }`}
               >
                 <FileUp className="w-3.5 h-3.5" />
@@ -66,34 +67,24 @@ export default function Navbar({ activeTab, onChangeTab, health, onOpenArchitect
           <button
             type="button"
             onClick={onOpenArchitecture}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-slate-900/70 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14b8a6] transition"
           >
-            <Cpu className="w-3.5 h-3.5 text-indigo-400" />
+            <Cpu className="w-3.5 h-3.5 text-[#14b8a6]" />
             <span>Architecture</span>
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                health?.status === 'UP' ? 'bg-emerald-400' : 'bg-amber-400'
-              }`}
-            />
+            <span className={`w-1.5 h-1.5 rounded-full ${healthDot}`} />
           </button>
 
-          <div className="hidden sm:flex items-center gap-2.5 pl-2 border-l border-white/[0.08]">
-            <div className="w-7 h-7 rounded-full bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-[11px] font-bold text-indigo-200">
+          <div className="hidden sm:flex items-center gap-2.5 pl-2 border-l border-zinc-800">
+            <div className="w-7 h-7 rounded-full bg-[#14b8a6]/15 border border-[#14b8a6]/40 flex items-center justify-center text-[11px] font-bold text-[#5eead4]">
               {initials}
             </div>
             <div className="flex flex-col leading-tight">
-              <span className="text-xs font-semibold text-white">{user?.fullName}</span>
-              <span className="text-[10px] text-slate-400">{user?.email}</span>
+              <span className="text-xs font-semibold text-zinc-100">{user?.fullName}</span>
+              <span className="text-[10px] text-zinc-400">{user?.email}</span>
             </div>
           </div>
 
-          <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${
-              isAdmin
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                : 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
-            }`}
-          >
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border bg-[#14b8a6]/10 border-[#14b8a6]/30 text-[#5eead4]">
             <ShieldCheck className="w-3 h-3" />
             {isAdmin ? 'ADMIN' : 'USER'}
           </span>
@@ -102,7 +93,7 @@ export default function Navbar({ activeTab, onChangeTab, health, onOpenArchitect
             type="button"
             onClick={logout}
             title="Sign out"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14b8a6] transition"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">Sign Out</span>

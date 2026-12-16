@@ -14,6 +14,7 @@ import com.enterprise.rag.config.CorsConfig;
 import com.enterprise.rag.config.SecurityConfig;
 import com.enterprise.rag.dto.document.DocumentResponse;
 import com.enterprise.rag.dto.rag.CitationDto;
+import com.enterprise.rag.dto.rag.ClaimVerificationDto;
 import com.enterprise.rag.dto.rag.RagQueryRequest;
 import com.enterprise.rag.dto.rag.RagQueryResponse;
 import com.enterprise.rag.entity.DocumentStatus;
@@ -104,10 +105,10 @@ class RagAndDocumentControllerSecurityTest {
         UUID docId = UUID.randomUUID();
         DocumentResponse response = new DocumentResponse(
                 docId, "policy.pdf", MediaType.APPLICATION_PDF_VALUE, 1024L,
-                4, 2, DocumentStatus.INDEXED, null, "admin@enterprise.com",
+                4, 2, "ROLE_USER,ROLE_ADMIN", DocumentStatus.INDEXED, null, "admin@enterprise.com",
                 Instant.now(), Instant.now()
         );
-        when(documentIngestionService.ingestDocument(any(), any())).thenReturn(response);
+        when(documentIngestionService.ingestDocument(any(), any(), any())).thenReturn(response);
 
         MockMultipartFile file = new MockMultipartFile(
                 "file", "policy.pdf", MediaType.APPLICATION_PDF_VALUE,
@@ -155,7 +156,7 @@ class RagAndDocumentControllerSecurityTest {
 
     @Test
     void listDocuments_asRoleUser_returnsOk() throws Exception {
-        when(documentIngestionService.listDocuments()).thenReturn(List.of());
+        when(documentIngestionService.listDocumentsForUser(any())).thenReturn(List.of());
 
         mockMvc.perform(get("/api/documents")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken))
@@ -178,15 +179,24 @@ class RagAndDocumentControllerSecurityTest {
         RagQueryResponse response = new RagQueryResponse(
                 queryId,
                 "What is the retention policy?",
-                "Records are retained for 7 years [Source 1].",
+                "Records are retained for 7 years [compliance.pdf, p. 12].",
                 List.of(new CitationDto(
                         UUID.randomUUID().toString(),
                         "compliance.pdf",
                         12,
+                        "Retention Schedule",
                         3,
                         0.89,
                         "All audit records must be retained for 7 years."
                 )),
+                List.of(new ClaimVerificationDto(
+                        "Records are retained for 7 years [compliance.pdf, p. 12].",
+                        true,
+                        "compliance.pdf, p. 12",
+                        "Supported by cited chunk"
+                )),
+                1,
+                0,
                 1,
                 142L,
                 Instant.now()
@@ -201,7 +211,9 @@ class RagAndDocumentControllerSecurityTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.queryId").value(queryId.toString()))
+                .andExpect(jsonPath("$.verifiedClaimsCount").value(1))
                 .andExpect(jsonPath("$.citations[0].fileName").value("compliance.pdf"))
-                .andExpect(jsonPath("$.citations[0].pageNumber").value(12));
+                .andExpect(jsonPath("$.citations[0].pageNumber").value(12))
+                .andExpect(jsonPath("$.citations[0].sectionTitle").value("Retention Schedule"));
     }
 }

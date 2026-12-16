@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Response projection for an ingested document's metadata and indexing status.
+ * Response projection for an ingested document's metadata, RBAC visibility, and indexing status.
  */
 public record DocumentResponse(
         UUID id,
@@ -15,6 +15,7 @@ public record DocumentResponse(
         Long fileSizeBytes,
         Integer chunkCount,
         Integer pageCount,
+        String allowedRoles,
         DocumentStatus status,
         String errorMessage,
         String uploadedByEmail,
@@ -36,6 +37,7 @@ public record DocumentResponse(
                 metadata.getFileSizeBytes(),
                 metadata.getChunkCount(),
                 metadata.getPageCount(),
+                metadata.getAllowedRoles(),
                 metadata.getStatus(),
                 metadata.getErrorMessage(),
                 uploadedByEmail,

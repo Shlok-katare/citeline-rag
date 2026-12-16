@@ -105,9 +105,13 @@ export default function ChatWorkspace({ health }) {
 
       const assistantMsg = {
         id: response.queryId || `assistant-${Date.now()}`,
+        queryId: response.queryId,
         role: 'assistant',
         content: response.answer,
         citations: response.citations || [],
+        claims: response.claims || [],
+        verifiedClaimsCount: response.verifiedClaimsCount ?? 0,
+        unsupportedClaimsCount: response.unsupportedClaimsCount ?? 0,
         retrievedChunksCount: response.retrievedChunksCount ?? 0,
         latencyMs: response.latencyMs ?? 0,
         createdAt: response.createdAt || new Date().toISOString(),
@@ -158,9 +162,12 @@ export default function ChatWorkspace({ health }) {
       },
       {
         id: `${item.id}-a`,
+        queryId: item.id,
         role: 'assistant',
         content: item.answer,
         citations,
+        verifiedClaimsCount: item.verifiedClaimsCount ?? undefined,
+        unsupportedClaimsCount: item.unsupportedClaimsCount ?? undefined,
         retrievedChunksCount: item.retrievedChunksCount ?? citations.length,
         latencyMs: item.latencyMs ?? 0,
         createdAt: item.createdAt,
@@ -189,7 +196,7 @@ export default function ChatWorkspace({ health }) {
               onClick={() => setSelectedDocId('')}
               className={`w-full text-left rounded-xl px-3 py-2 text-xs transition border ${
                 selectedDocId === ''
-                  ? 'bg-indigo-600/20 border-indigo-400/50 text-white font-semibold'
+                  ? 'bg-[#14b8a6]/15 border-[#14b8a6]/50 text-white font-semibold'
                   : 'bg-slate-950/60 border-white/[0.06] text-slate-300 hover:border-white/15'
               }`}
             >
@@ -203,7 +210,7 @@ export default function ChatWorkspace({ health }) {
                 onClick={() => setSelectedDocId(doc.id)}
                 className={`w-full text-left rounded-xl px-3 py-2 transition border ${
                   selectedDocId === doc.id
-                    ? 'bg-indigo-600/20 border-indigo-400/50 text-white'
+                    ? 'bg-[#14b8a6]/15 border-[#14b8a6]/50 text-white'
                     : 'bg-slate-950/60 border-white/[0.06] text-slate-300 hover:border-white/15'
                 }`}
               >
@@ -237,7 +244,7 @@ export default function ChatWorkspace({ health }) {
                   onClick={() => setTopK(k)}
                   className={`py-1.5 rounded-lg text-xs font-mono font-semibold border transition ${
                     topK === k
-                      ? 'bg-indigo-600 text-white border-indigo-500'
+                      ? 'bg-[#14b8a6] text-zinc-950 border-[#14b8a6]'
                       : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:text-white'
                   }`}
                 >
@@ -385,7 +392,7 @@ export default function ChatWorkspace({ health }) {
           {messages.map((msg) =>
             msg.role === 'user' ? (
               <div key={msg.id} className="flex justify-end gap-3">
-                <div className="max-w-2xl rounded-2xl rounded-tr-sm bg-gradient-to-br from-indigo-600 to-violet-600 px-4 py-2.5 text-sm text-white shadow-lg shadow-indigo-600/15">
+                <div className="max-w-2xl rounded-2xl rounded-tr-sm bg-[#14b8a6]/20 border border-[#14b8a6]/40 px-4 py-2.5 text-sm text-zinc-100">
                   {msg.content}
                 </div>
                 <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
@@ -444,6 +451,8 @@ export default function ChatWorkspace({ health }) {
                   <CitationBadges
                     citations={msg.citations}
                     activeIndex={activeCitationByMsg[msg.id]}
+                    verifiedClaimsCount={msg.verifiedClaimsCount}
+                    unsupportedClaimsCount={msg.unsupportedClaimsCount}
                     onSelect={(idx) =>
                       setActiveCitationByMsg((prev) => ({ ...prev, [msg.id]: idx }))
                     }
@@ -458,8 +467,8 @@ export default function ChatWorkspace({ health }) {
               <div className="w-8 h-8 rounded-full bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center shrink-0">
                 <Loader2 className="w-4 h-4 text-indigo-300 animate-spin" />
               </div>
-              <div className="rounded-2xl border border-white/[0.08] bg-slate-950/75 px-4 py-3 text-xs sm:text-sm text-slate-300">
-                Embedding query &rarr; Searching Pinecone vectors &rarr; Generating cited answer...
+              <div className="rounded-2xl border border-white/[0.08] bg-slate-950/75 px-4 py-3 text-xs sm:text-sm text-zinc-300">
+                Running BM25 + Pinecone RRF &rarr; Reranking top chunks &rarr; Verifying citations...
               </div>
             </div>
           )}
@@ -497,7 +506,7 @@ export default function ChatWorkspace({ health }) {
             <button
               type="submit"
               disabled={loading || !question.trim()}
-              className="h-[46px] px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center gap-2 transition shadow-lg shadow-indigo-600/20"
+              className="h-[46px] px-4 rounded-xl bg-[#14b8a6] hover:bg-teal-400 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 text-sm font-semibold inline-flex items-center gap-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14b8a6]"
             >
               <Send className="w-4 h-4" />
               <span className="hidden sm:inline">Ask AI</span>

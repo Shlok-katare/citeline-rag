@@ -36,16 +36,19 @@ public class DocumentController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<DocumentResponse> uploadDocument(
             @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "allowedRoles", required = false) String allowedRoles,
             @AuthenticationPrincipal CustomUserDetails uploader
     ) {
-        DocumentResponse response = documentIngestionService.ingestDocument(file, uploader);
+        DocumentResponse response = documentIngestionService.ingestDocument(file, uploader, allowedRoles);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping
     @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
-    public ResponseEntity<List<DocumentResponse>> listDocuments() {
-        return ResponseEntity.ok(documentIngestionService.listDocuments());
+    public ResponseEntity<List<DocumentResponse>> listDocuments(
+            @AuthenticationPrincipal CustomUserDetails currentUser
+    ) {
+        return ResponseEntity.ok(documentIngestionService.listDocumentsForUser(currentUser));
     }
 
     @GetMapping("/{id}")

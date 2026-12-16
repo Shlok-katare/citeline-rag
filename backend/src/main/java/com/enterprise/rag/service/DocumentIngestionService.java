@@ -1,12 +1,18 @@
 package com.enterprise.rag.service;
 
 import com.enterprise.rag.dto.document.DocumentResponse;
+import com.enterprise.rag.entity.DocumentChunk;
 import com.enterprise.rag.entity.DocumentMetadata;
 import com.enterprise.rag.entity.DocumentStatus;
+import com.enterprise.rag.entity.Role;
 import com.enterprise.rag.entity.User;
 import com.enterprise.rag.exception.BadRequestException;
 import com.enterprise.rag.exception.DocumentProcessingException;
 import com.enterprise.rag.exception.ResourceNotFoundException;
+import com.enterprise.rag.rag.SectionAwareChunker;
+import com.enterprise.rag.rag.SectionAwareChunker.ChunkDraft;
+import com.enterprise.rag.rag.SectionAwareChunker.ParsedPdf;
+import com.enterprise.rag.repository.DocumentChunkRepository;
 import com.enterprise.rag.repository.DocumentMetadataRepository;
 import com.enterprise.rag.repository.UserRepository;
 import com.enterprise.rag.security.CustomUserDetails;
@@ -24,19 +30,15 @@ import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.reader.tika.TikaDocumentReader;
-import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.VectorStore;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Orchestrates PDF text extraction via Apache Tika, token-based chunking,
- * OpenAI embedding generation, Pinecone vector upsert, and PostgreSQL metadata tracking.
+ * Orchestrates PDF validation, page-by-page section-aware chunking, BM25 lexical persistence,
+ * OpenAI/Gemini embedding generation, and Pinecone vector upsert.
  */
 @Service
 public class DocumentIngestionService {
@@ -46,26 +48,34 @@ public class DocumentIngestionService {
     private static final byte[] PDF_MAGIC_HEADER = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     private final DocumentMetadataRepository documentMetadataRepository;
+    private final DocumentChunkRepository documentChunkRepository;
     private final UserRepository userRepository;
-    private final TokenTextSplitter tokenTextSplitter;
+    private final SectionAwareChunker sectionAwareChunker;
     private final VectorStore vectorStore;
-    private final int chunkOverlapChars;
 
     public DocumentIngestionService(
             DocumentMetadataRepository documentMetadataRepository,
+            DocumentChunkRepository documentChunkRepository,
             UserRepository userRepository,
-            TokenTextSplitter tokenTextSplitter,
-            VectorStore vectorStore,
-            @Value("${app.rag.chunk-overlap-chars:180}") int chunkOverlapChars
+            SectionAwareChunker sectionAwareChunker,
+            VectorStore vectorStore
     ) {
         this.documentMetadataRepository = documentMetadataRepository;
+        this.documentChunkRepository = documentChunkRepository;
         this.userRepository = userRepository;
-        this.tokenTextSplitter = tokenTextSplitter;
+        this.sectionAwareChunker = sectionAwareChunker;
         this.vectorStore = vectorStore;
-        this.chunkOverlapChars = Math.max(0, chunkOverlapChars);
     }
 
     public DocumentResponse ingestDocument(MultipartFile file, CustomUserDetails uploader) {
+        return ingestDocument(file, uploader, "ROLE_USER,ROLE_ADMIN");
+    }
+
+    public DocumentResponse ingestDocument(
+            MultipartFile file,
+            CustomUserDetails uploader,
+            String allowedRoles
+    ) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Uploaded PDF file must not be empty");
         }
@@ -74,6 +84,8 @@ public class DocumentIngestionService {
         String fileName = sanitizeFileName(file.getOriginalFilename());
         validatePdfFile(fileName, file.getContentType(), fileBytes);
 
+        String normalizedRoles = normalizeAllowedRoles(allowedRoles);
+
         User user = userRepository.findById(uploader.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Uploader account not found"));
 
@@ -81,44 +93,73 @@ public class DocumentIngestionService {
                 fileName,
                 MediaType.APPLICATION_PDF_VALUE,
                 file.getSize(),
-                user
+                user,
+                normalizedRoles
         );
+        metadata.setStatus(DocumentStatus.PROCESSING);
         metadata = documentMetadataRepository.save(metadata);
 
         try {
-            List<Document> extractedDocs = extractWithTika(fileBytes);
-            int totalPages = resolvePageCount(extractedDocs);
-
-            List<Document> splitDocs = tokenTextSplitter.apply(extractedDocs).stream()
-                    .filter(doc -> doc.getText() != null && !doc.getText().isBlank())
-                    .toList();
-
-            if (splitDocs.isEmpty()) {
+            ParsedPdf parsedPdf = parseAndChunk(fileBytes, fileName);
+            List<ChunkDraft> chunkDrafts = parsedPdf.chunks();
+            if (chunkDrafts.isEmpty()) {
                 throw new DocumentProcessingException("No extractable text found in PDF '" + fileName + "'");
             }
 
-            List<Document> enrichedChunks = buildEnrichedChunks(
-                    metadata.getId(),
-                    fileName,
-                    totalPages,
-                    splitDocs
-            );
+            Instant uploadedAt = metadata.getUploadedAt() != null ? metadata.getUploadedAt() : Instant.now();
+            boolean userAccessible = normalizedRoles.contains(Role.ROLE_USER.name());
 
-            vectorStore.add(enrichedChunks);
+            List<Document> vectorDocuments = new ArrayList<>(chunkDrafts.size());
+            List<DocumentChunk> lexicalChunks = new ArrayList<>(chunkDrafts.size());
+
+            for (ChunkDraft draft : chunkDrafts) {
+                String vectorId = buildChunkVectorId(metadata.getId(), draft.chunkIndex());
+
+                Map<String, Object> vectorMeta = new LinkedHashMap<>();
+                vectorMeta.put("doc_id", metadata.getId().toString());
+                vectorMeta.put("doc_name", fileName);
+                vectorMeta.put("page_number", draft.pageNumber());
+                vectorMeta.put("section_title", draft.sectionTitle());
+                vectorMeta.put("allowed_roles", normalizedRoles);
+                vectorMeta.put("user_accessible", userAccessible);
+                vectorMeta.put("uploaded_at", uploadedAt.toString());
+                vectorMeta.put("chunk_index", draft.chunkIndex());
+
+                vectorDocuments.add(Document.builder()
+                        .id(vectorId)
+                        .text(draft.content())
+                        .metadata(vectorMeta)
+                        .build());
+
+                lexicalChunks.add(new DocumentChunk(
+                        vectorId,
+                        metadata.getId(),
+                        fileName,
+                        draft.pageNumber(),
+                        draft.sectionTitle(),
+                        draft.chunkIndex(),
+                        normalizedRoles,
+                        draft.content(),
+                        uploadedAt
+                ));
+            }
+
+            documentChunkRepository.saveAll(lexicalChunks);
+            vectorStore.add(vectorDocuments);
 
             metadata.setStatus(DocumentStatus.INDEXED);
-            metadata.setChunkCount(enrichedChunks.size());
-            metadata.setPageCount(totalPages);
+            metadata.setChunkCount(vectorDocuments.size());
+            metadata.setPageCount(parsedPdf.pageCount());
             metadata.setIndexedAt(Instant.now());
             metadata.setErrorMessage(null);
             metadata = documentMetadataRepository.save(metadata);
 
             log.info(
-                    "Indexed document '{}' (id={}, pages={}, chunks={})",
-                    fileName, metadata.getId(), totalPages, enrichedChunks.size()
+                    "Indexed document '{}' (id={}, pages={}, chunks={}, roles={})",
+                    fileName, metadata.getId(), parsedPdf.pageCount(), vectorDocuments.size(), normalizedRoles
             );
             return DocumentResponse.from(metadata, uploader.getEmail());
-        } catch (DocumentProcessingException ex) {
+        } catch (BadRequestException | DocumentProcessingException ex) {
             markIngestionFailed(metadata, ex.getMessage());
             throw ex;
         } catch (Exception ex) {
@@ -131,6 +172,17 @@ public class DocumentIngestionService {
     @Transactional(readOnly = true)
     public List<DocumentResponse> listDocuments() {
         return documentMetadataRepository.findAllByOrderByUploadedAtDesc().stream()
+                .map(DocumentResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DocumentResponse> listDocumentsForUser(CustomUserDetails userDetails) {
+        if (userDetails != null && userDetails.getRole() == Role.ROLE_ADMIN) {
+            return listDocuments();
+        }
+        return documentMetadataRepository.findByAllowedRoleOrderByUploadedAtDesc(Role.ROLE_USER.name())
+                .stream()
                 .map(DocumentResponse::from)
                 .toList();
     }
@@ -156,12 +208,12 @@ public class DocumentIngestionService {
             log.info("Deleted {} vectors from Pinecone for document id={}", vectorIds.size(), documentId);
         }
 
+        documentChunkRepository.deleteByDocId(documentId);
         documentMetadataRepository.delete(metadata);
     }
 
-    protected List<Document> extractWithTika(byte[] fileBytes) {
-        TikaDocumentReader reader = new TikaDocumentReader(new ByteArrayResource(fileBytes));
-        return reader.read();
+    protected ParsedPdf parseAndChunk(byte[] fileBytes, String fileName) {
+        return sectionAwareChunker.extractAndChunk(fileBytes, fileName);
     }
 
     static String buildChunkVectorId(UUID documentId, int chunkIndex) {
@@ -169,110 +221,15 @@ public class DocumentIngestionService {
         return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    private List<Document> buildEnrichedChunks(
-            UUID documentId,
-            String fileName,
-            int totalPages,
-            List<Document> splitDocs
-    ) {
-        int totalChunks = splitDocs.size();
-        List<String> rawTexts = splitDocs.stream()
-                .map(doc -> doc.getText().trim())
-                .toList();
-
-        List<Document> enriched = new ArrayList<>(totalChunks);
-        for (int i = 0; i < totalChunks; i++) {
-            Document originalChunk = splitDocs.get(i);
-            String chunkText = rawTexts.get(i);
-            if (i > 0 && chunkOverlapChars > 0) {
-                chunkText = applyTrailingOverlap(rawTexts.get(i - 1), chunkText);
-            }
-
-            int pageNumber = resolveChunkPageNumber(originalChunk.getMetadata(), i, totalChunks, totalPages);
-
-            Map<String, Object> chunkMetadata = new LinkedHashMap<>();
-            chunkMetadata.put("documentId", documentId.toString());
-            chunkMetadata.put("fileName", fileName);
-            chunkMetadata.put("pageNumber", pageNumber);
-            chunkMetadata.put("chunkIndex", i);
-            chunkMetadata.put("totalChunks", totalChunks);
-
-            Document enrichedDoc = Document.builder()
-                    .id(buildChunkVectorId(documentId, i))
-                    .text(chunkText)
-                    .metadata(chunkMetadata)
-                    .build();
-            enriched.add(enrichedDoc);
+    public static String normalizeAllowedRoles(String allowedRoles) {
+        if (allowedRoles == null || allowedRoles.isBlank()) {
+            return "ROLE_USER,ROLE_ADMIN";
         }
-        return enriched;
-    }
-
-    private String applyTrailingOverlap(String previousText, String currentText) {
-        if (previousText == null || previousText.isEmpty() || chunkOverlapChars <= 0) {
-            return currentText;
+        String trimmed = allowedRoles.trim().toUpperCase(Locale.ROOT);
+        if ("ROLE_ADMIN".equals(trimmed) || "ADMIN".equals(trimmed)) {
+            return "ROLE_ADMIN";
         }
-        int start = Math.max(0, previousText.length() - chunkOverlapChars);
-        if (start > 0) {
-            int nextSpace = previousText.indexOf(' ', start);
-            if (nextSpace > start && nextSpace < previousText.length() - 1) {
-                start = nextSpace + 1;
-            }
-        }
-        String overlap = previousText.substring(start).trim();
-        if (overlap.isEmpty() || currentText.startsWith(overlap)) {
-            return currentText;
-        }
-        return overlap + "\n" + currentText;
-    }
-
-    private int resolvePageCount(List<Document> extractedDocs) {
-        int maxPages = 1;
-        for (Document doc : extractedDocs) {
-            Map<String, Object> meta = doc.getMetadata();
-            Integer parsed = parsePositiveInt(meta.get("xmpTPg:NPages"));
-            if (parsed == null) {
-                parsed = parsePositiveInt(meta.get("meta:page-count"));
-            }
-            if (parsed == null) {
-                parsed = parsePositiveInt(meta.get("page_count"));
-            }
-            if (parsed != null && parsed > maxPages) {
-                maxPages = parsed;
-            }
-        }
-        return Math.max(maxPages, extractedDocs.size());
-    }
-
-    private int resolveChunkPageNumber(
-            Map<String, Object> metadata,
-            int chunkIndex,
-            int totalChunks,
-            int totalPages
-    ) {
-        Integer explicitPage = parsePositiveInt(metadata.get("pageNumber"));
-        if (explicitPage == null) {
-            explicitPage = parsePositiveInt(metadata.get("page_number"));
-        }
-        if (explicitPage != null) {
-            return Math.min(explicitPage, Math.max(1, totalPages));
-        }
-        if (totalPages <= 1 || totalChunks <= 1) {
-            return 1;
-        }
-        int estimatedPage = 1 + (chunkIndex * totalPages) / totalChunks;
-        return Math.min(Math.max(1, estimatedPage), totalPages);
-    }
-
-    private Integer parsePositiveInt(Object value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            int parsed = Integer.parseInt(value.toString().trim());
-            return parsed > 0 ? parsed : null;
-        } catch (NumberFormatException ex) {
-            return null;
-        }
+        return "ROLE_USER,ROLE_ADMIN";
     }
 
     private byte[] readFileBytes(MultipartFile file) {

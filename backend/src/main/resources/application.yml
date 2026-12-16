@@ -60,6 +60,11 @@ app:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   rag:
     chunk-size: ${RAG_CHUNK_SIZE:500}
+    max-chunk-chars: ${RAG_MAX_CHUNK_CHARS:1800}
+    overlap-ratio: ${RAG_OVERLAP_RATIO:0.12}
     chunk-overlap-chars: ${RAG_CHUNK_OVERLAP_CHARS:180}
     top-k: ${RAG_TOP_K:5}
-    similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.35}
+    similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.20}
+    min-confidence-threshold: ${RAG_MIN_CONFIDENCE_THRESHOLD:0.15}
+    cohere-api-key: ${COHERE_API_KEY:}
+    cohere-model: ${COHERE_RERANK_MODEL:rerank-v3.5}

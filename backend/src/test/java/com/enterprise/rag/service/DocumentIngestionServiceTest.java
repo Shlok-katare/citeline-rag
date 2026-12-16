@@ -10,18 +10,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.enterprise.rag.dto.document.DocumentResponse;
+import com.enterprise.rag.entity.DocumentChunk;
 import com.enterprise.rag.entity.DocumentMetadata;
 import com.enterprise.rag.entity.DocumentStatus;
 import com.enterprise.rag.entity.Role;
 import com.enterprise.rag.entity.User;
 import com.enterprise.rag.exception.BadRequestException;
 import com.enterprise.rag.exception.DocumentProcessingException;
+import com.enterprise.rag.rag.SectionAwareChunker;
+import com.enterprise.rag.rag.SectionAwareChunker.ChunkDraft;
+import com.enterprise.rag.rag.SectionAwareChunker.ParsedPdf;
+import com.enterprise.rag.repository.DocumentChunkRepository;
 import com.enterprise.rag.repository.DocumentMetadataRepository;
 import com.enterprise.rag.repository.UserRepository;
 import com.enterprise.rag.security.CustomUserDetails;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +35,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -43,24 +46,21 @@ class DocumentIngestionServiceTest {
     private DocumentMetadataRepository documentMetadataRepository;
 
     @Mock
+    private DocumentChunkRepository documentChunkRepository;
+
+    @Mock
     private UserRepository userRepository;
 
     @Mock
     private VectorStore vectorStore;
 
-    private TokenTextSplitter tokenTextSplitter;
+    private SectionAwareChunker sectionAwareChunker;
     private CustomUserDetails adminDetails;
     private User adminUser;
 
     @BeforeEach
     void setUp() {
-        tokenTextSplitter = TokenTextSplitter.builder()
-                .withChunkSize(80)
-                .withMinChunkSizeChars(20)
-                .withMinChunkLengthToEmbed(5)
-                .withMaxNumChunks(100)
-                .withKeepSeparator(true)
-                .build();
+        sectionAwareChunker = new SectionAwareChunker(400, 0.12);
 
         adminUser = new User("Admin", "admin@enterprise.com", "hashed", Role.ROLE_ADMIN);
         adminUser.setId(UUID.randomUUID());
@@ -70,7 +70,7 @@ class DocumentIngestionServiceTest {
     @Test
     void ingestDocument_rejectsNonPdfFile() {
         DocumentIngestionService service = new DocumentIngestionService(
-                documentMetadataRepository, userRepository, tokenTextSplitter, vectorStore, 50
+                documentMetadataRepository, documentChunkRepository, userRepository, sectionAwareChunker, vectorStore
         );
 
         MockMultipartFile txtFile = new MockMultipartFile(
@@ -95,17 +95,20 @@ class DocumentIngestionServiceTest {
             return meta;
         });
 
-        String repeatedParagraph = "Enterprise security policy mandates strict RBAC and zero hallucination controls. ".repeat(18);
-        List<Document> fakeExtractedDocs = List.of(
-                new Document(repeatedParagraph, Map.of("xmpTPg:NPages", "4"))
+        ParsedPdf fakeParsedPdf = new ParsedPdf(
+                4,
+                List.of(
+                        new ChunkDraft(1, "Access Control Policy", 0, "Enterprise security policy mandates strict RBAC controls."),
+                        new ChunkDraft(2, "Data Retention Policy", 1, "All audit records must be retained for seven years.")
+                )
         );
 
         DocumentIngestionService service = new DocumentIngestionService(
-                documentMetadataRepository, userRepository, tokenTextSplitter, vectorStore, 40
+                documentMetadataRepository, documentChunkRepository, userRepository, sectionAwareChunker, vectorStore
         ) {
             @Override
-            protected List<Document> extractWithTika(byte[] fileBytes) {
-                return fakeExtractedDocs;
+            protected ParsedPdf parseAndChunk(byte[] fileBytes, String fileName) {
+                return fakeParsedPdf;
             }
         };
 
@@ -116,24 +119,34 @@ class DocumentIngestionServiceTest {
                 "%PDF-1.4\n%fake-pdf-payload".getBytes(StandardCharsets.UTF_8)
         );
 
-        DocumentResponse response = service.ingestDocument(pdfFile, adminDetails);
+        DocumentResponse response = service.ingestDocument(pdfFile, adminDetails, "ROLE_ADMIN");
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<Document>> chunksCaptor = ArgumentCaptor.forClass(List.class);
-        verify(vectorStore).add(chunksCaptor.capture());
+        ArgumentCaptor<List<Document>> vectorCaptor = ArgumentCaptor.forClass(List.class);
+        verify(vectorStore).add(vectorCaptor.capture());
 
-        List<Document> upsertedChunks = chunksCaptor.getValue();
-        assertTrue(upsertedChunks.size() >= 2);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<DocumentChunk>> lexicalCaptor = ArgumentCaptor.forClass(List.class);
+        verify(documentChunkRepository).saveAll(lexicalCaptor.capture());
+
+        List<Document> upsertedChunks = vectorCaptor.getValue();
+        assertEquals(2, upsertedChunks.size());
+        assertEquals(2, lexicalCaptor.getValue().size());
         assertEquals(DocumentStatus.INDEXED, response.status());
+        assertEquals("ROLE_ADMIN", response.allowedRoles());
         assertEquals(4, response.pageCount());
-        assertEquals(upsertedChunks.size(), response.chunkCount());
+        assertEquals(2, response.chunkCount());
         assertNotNull(response.indexedAt());
 
         Document firstChunk = upsertedChunks.get(0);
-        assertEquals(docId.toString(), firstChunk.getMetadata().get("documentId"));
-        assertEquals("security-policy.pdf", firstChunk.getMetadata().get("fileName"));
-        assertEquals(1, firstChunk.getMetadata().get("pageNumber"));
-        assertEquals(0, firstChunk.getMetadata().get("chunkIndex"));
+        assertEquals(docId.toString(), firstChunk.getMetadata().get("doc_id"));
+        assertEquals("security-policy.pdf", firstChunk.getMetadata().get("doc_name"));
+        assertEquals(1, firstChunk.getMetadata().get("page_number"));
+        assertEquals("Access Control Policy", firstChunk.getMetadata().get("section_title"));
+        assertEquals("ROLE_ADMIN", firstChunk.getMetadata().get("allowed_roles"));
+        assertEquals(false, firstChunk.getMetadata().get("user_accessible"));
+        assertEquals(0, firstChunk.getMetadata().get("chunk_index"));
+        assertNotNull(firstChunk.getMetadata().get("uploaded_at"));
     }
 
     @Test
@@ -150,11 +163,14 @@ class DocumentIngestionServiceTest {
         doThrow(new RuntimeException("Pinecone connection timeout")).when(vectorStore).add(any());
 
         DocumentIngestionService service = new DocumentIngestionService(
-                documentMetadataRepository, userRepository, tokenTextSplitter, vectorStore, 40
+                documentMetadataRepository, documentChunkRepository, userRepository, sectionAwareChunker, vectorStore
         ) {
             @Override
-            protected List<Document> extractWithTika(byte[] fileBytes) {
-                return List.of(new Document("Valid enterprise knowledge chunk content for testing failure handling."));
+            protected ParsedPdf parseAndChunk(byte[] fileBytes, String fileName) {
+                return new ParsedPdf(
+                        1,
+                        List.of(new ChunkDraft(1, "General", 0, "Valid enterprise knowledge chunk content for testing."))
+                );
             }
         };
 
@@ -175,10 +191,10 @@ class DocumentIngestionServiceTest {
     }
 
     @Test
-    void deleteDocument_deletesDeterministicVectorIdsAndMetadata() {
+    void deleteDocument_deletesDeterministicVectorIdsLexicalChunksAndMetadata() {
         UUID docId = UUID.randomUUID();
         DocumentMetadata metadata = new DocumentMetadata(
-                "handbook.pdf", MediaType.APPLICATION_PDF_VALUE, 1024L, adminUser
+                "handbook.pdf", MediaType.APPLICATION_PDF_VALUE, 1024L, adminUser, "ROLE_USER,ROLE_ADMIN"
         );
         metadata.setId(docId);
         metadata.setChunkCount(3);
@@ -187,7 +203,7 @@ class DocumentIngestionServiceTest {
         when(documentMetadataRepository.findById(docId)).thenReturn(Optional.of(metadata));
 
         DocumentIngestionService service = new DocumentIngestionService(
-                documentMetadataRepository, userRepository, tokenTextSplitter, vectorStore, 40
+                documentMetadataRepository, documentChunkRepository, userRepository, sectionAwareChunker, vectorStore
         );
         service.deleteDocument(docId);
 
@@ -197,6 +213,7 @@ class DocumentIngestionServiceTest {
                 DocumentIngestionService.buildChunkVectorId(docId, 2)
         );
         verify(vectorStore).delete(expectedIds);
+        verify(documentChunkRepository).deleteByDocId(docId);
         verify(documentMetadataRepository).delete(metadata);
     }
 }

@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Read-only projection of a user's historical RAG query and citations.
+ * Read-only projection of a user's historical RAG query, citations, verification metrics, and feedback.
  */
 public record QueryHistoryResponse(
         UUID id,
@@ -13,6 +13,9 @@ public record QueryHistoryResponse(
         String answer,
         String citedDocuments,
         Integer retrievedChunksCount,
+        Integer verifiedClaimsCount,
+        Integer unsupportedClaimsCount,
+        String feedback,
         Long latencyMs,
         Instant createdAt
 ) {
@@ -23,6 +26,9 @@ public record QueryHistoryResponse(
                 history.getAnswer(),
                 history.getCitedDocuments(),
                 history.getRetrievedChunksCount(),
+                history.getVerifiedClaimsCount(),
+                history.getUnsupportedClaimsCount(),
+                history.getFeedback(),
                 history.getLatencyMs(),
                 history.getCreatedAt()
         );

@@ -5,13 +5,16 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Grounded answer and source citations returned by the RAG query pipeline.
+ * Grounded answer, source citations, and claim verification metrics returned by the RAG pipeline.
  */
 public record RagQueryResponse(
         UUID queryId,
         String question,
         String answer,
         List<CitationDto> citations,
+        List<ClaimVerificationDto> claims,
+        int verifiedClaimsCount,
+        int unsupportedClaimsCount,
         int retrievedChunksCount,
         long latencyMs,
         Instant createdAt

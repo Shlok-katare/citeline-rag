@@ -17,7 +17,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Tracks metadata and vector indexing status for uploaded PDF documents.
+ * Tracks metadata, RBAC visibility, storage path, and indexing status for uploaded PDF documents.
  */
 @Entity
 @Table(
@@ -48,9 +48,15 @@ public class DocumentMetadata {
     @Column(name = "page_count")
     private Integer pageCount;
 
+    @Column(name = "allowed_roles", nullable = false, length = 120)
+    private String allowedRoles = "ROLE_USER,ROLE_ADMIN";
+
+    @Column(name = "storage_path", length = 500)
+    private String storagePath;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    private DocumentStatus status = DocumentStatus.PROCESSING;
+    private DocumentStatus status = DocumentStatus.QUEUED;
 
     @Column(name = "error_message", length = 1000)
     private String errorMessage;
@@ -74,18 +80,34 @@ public class DocumentMetadata {
             Long fileSizeBytes,
             User uploadedBy
     ) {
+        this(fileName, contentType, fileSizeBytes, uploadedBy, "ROLE_USER,ROLE_ADMIN");
+    }
+
+    public DocumentMetadata(
+            String fileName,
+            String contentType,
+            Long fileSizeBytes,
+            User uploadedBy,
+            String allowedRoles
+    ) {
         this.fileName = fileName;
         this.contentType = contentType;
         this.fileSizeBytes = fileSizeBytes;
         this.uploadedBy = uploadedBy;
-        this.status = DocumentStatus.PROCESSING;
+        this.allowedRoles = (allowedRoles == null || allowedRoles.isBlank())
+                ? "ROLE_USER,ROLE_ADMIN"
+                : allowedRoles;
+        this.status = DocumentStatus.QUEUED;
     }
 
     @PrePersist
     protected void onCreate() {
         this.uploadedAt = Instant.now();
         if (this.status == null) {
-            this.status = DocumentStatus.PROCESSING;
+            this.status = DocumentStatus.QUEUED;
+        }
+        if (this.allowedRoles == null || this.allowedRoles.isBlank()) {
+            this.allowedRoles = "ROLE_USER,ROLE_ADMIN";
         }
     }
 
@@ -135,6 +157,22 @@ public class DocumentMetadata {
 
     public void setPageCount(Integer pageCount) {
         this.pageCount = pageCount;
+    }
+
+    public String getAllowedRoles() {
+        return allowedRoles;
+    }
+
+    public void setAllowedRoles(String allowedRoles) {
+        this.allowedRoles = allowedRoles;
+    }
+
+    public String getStoragePath() {
+        return storagePath;
+    }
+
+    public void setStoragePath(String storagePath) {
+        this.storagePath = storagePath;
     }
 
     public DocumentStatus getStatus() {

@@ -1,6 +1,6 @@
 # Citeline RAG Evaluation Report
 
-- **Generated:** 2026-12-16T06:30:42.300Z
+- **Generated:** 2026-12-16T06:31:56.087Z
 - **Mode:** Offline Deterministic Hybrid Pipeline (BM25 + RRF + Reranker + Verifier)
 - **Dataset Size:** 36 triples (factual Q&A, RBAC-restricted, and abstention checks)
 
@@ -11,7 +11,7 @@
 | Retrieval Recall@5 | 36/36 | 100.0% | >= 90.0% |
 | Answer Faithfulness | 35/36 | 97.2% | >= 90.0% |
 | Citation Accuracy | 35/36 | 97.2% | >= 85.0% |
-| Avg Evaluation Latency | — | 0.27 ms | < 500 ms (local retrieval) |
+| Avg Evaluation Latency | — | 0.32 ms | < 500 ms (local retrieval) |
 
 ## Category Breakdown
 

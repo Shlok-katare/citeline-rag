@@ -23,7 +23,7 @@ public class CorsConfig {
             "Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"
     );
 
-    @Value("${app.cors.allowed-origins:http://localhost:5173}")
+    @Value("${app.cors.allowed-origins:http://localhost:5173,https://*.vercel.app}")
     private String allowedOrigins;
 
     @Bean
@@ -34,7 +34,7 @@ public class CorsConfig {
                 .toList();
 
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(origins);
+        configuration.setAllowedOriginPatterns(origins);
         configuration.setAllowedMethods(ALLOWED_METHODS);
         configuration.setAllowedHeaders(ALLOWED_HEADERS);
         configuration.setExposedHeaders(List.of("Authorization"));

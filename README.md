@@ -89,7 +89,18 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api/*` requests to `http://localhost:8080`.
+Open `http://localhost:5173`. Vite proxies `/api/*` requests to `VITE_API_BASE_URL` (default `http://localhost:8080`).
+
+---
+
+## Cloud Deployment (Render + Vercel)
+
+1. **Backend + PostgreSQL (`Render`):**
+   - Connect your GitHub repository to Render using the included [render.yaml](render.yaml) Blueprint (uses [backend/Dockerfile](backend/Dockerfile) + managed PostgreSQL `citeline-db`).
+   - Add `GEMINI_API_KEY` and `PINECONE_API_KEY` in Render Environment settings; `$PORT` and `DB_*` are wired automatically.
+2. **Frontend (`Vercel`):**
+   - Import the `/frontend` directory into Vercel (`vercel.json` is preconfigured).
+   - Set `VITE_API_BASE_URL` to your deployed Render backend URL (e.g., `https://citeline-backend.onrender.com`) and include your Vercel domain in `CORS_ALLOWED_ORIGINS`.
 
 ### 4. Run RAG Evaluation (`/eval`)
 Offline deterministic hybrid retrieval + verification benchmark (36 triples):

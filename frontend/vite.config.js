@@ -1,13 +1,17 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const proxyTarget =
+  process.env.VITE_PROXY_TARGET || process.env.VITE_API_BASE_URL || 'http://localhost:8080';
+
 export default defineConfig({
   plugins: [react()],
   server: {
+    host: '0.0.0.0',
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: proxyTarget,
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on('error', (_err, _req, res) => {
@@ -18,8 +22,7 @@ export default defineConfig({
               JSON.stringify({
                 status: 503,
                 error: 'Service Unavailable',
-                message:
-                  'Backend API (http://localhost:8080) is offline. Start Spring Boot to connect.',
+                message: `Backend API (${proxyTarget}) is unreachable. Check your backend server.`,
               })
             );
           });

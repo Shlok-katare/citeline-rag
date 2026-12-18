@@ -120,7 +120,7 @@ async function request(path, options = {}, hasRetried = false) {
     const message =
       (payload && typeof payload === 'object' && payload.message) ||
       (isProxyDown
-        ? 'Backend server is unreachable on http://localhost:8080. Please start the Spring Boot backend.'
+        ? 'Backend server is unreachable. Please verify the API URL or server status.'
         : null) ||
       (typeof payload === 'string' && payload) ||
       `Request failed with status ${response.status}`;
